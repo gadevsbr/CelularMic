@@ -51,9 +51,8 @@ jobs:
 
       - name: Compilar CelularMic.apk
         env:
-          ANDROID_SDK: ${{ env.ANDROID_HOME }}
           OUT: ${{ github.workspace }}/CelularMic.apk
-        run: bash android/build-apk.sh
+        run: ANDROID_SDK="$ANDROID_HOME" bash android/build-apk.sh
 
       - name: Empacotar zip
         run: |
