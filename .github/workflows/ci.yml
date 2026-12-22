@@ -54,18 +54,29 @@ jobs:
           OUT: ${{ github.workspace }}/CelularMic.apk
         run: ANDROID_SDK="$ANDROID_HOME" bash android/build-apk.sh
 
+      - name: Compilar CelularMic-Setup.exe (instalador)
+        run: |
+          mkdir -p installer/payload
+          gzip -9 -c CelularMic.exe > installer/payload/CelularMic.exe.gz
+          gzip -9 -c CelularMic.apk > installer/payload/CelularMic.apk.gz
+          base64 -d pc/icon.ico.b64 > installer/icon.ico
+          cd installer
+          go run github.com/akavel/rsrc@v0.10.2 -ico icon.ico -o rsrc_windows_amd64.syso
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../CelularMic-Setup.exe .
+
       - name: Empacotar zip
         run: |
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then ZIP="CelularMic-$GITHUB_REF_NAME.zip"; else ZIP="CelularMic.zip"; fi
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
           mkdir -p pacote/CelularMic
-          cp CelularMic.exe CelularMic.apk Instalar-CelularMic.bat README.md pacote/CelularMic/
+          cp CelularMic-Setup.exe CelularMic.exe CelularMic.apk Instalar-CelularMic.bat README.md pacote/CelularMic/
           cd pacote && zip -r "../$ZIP" CelularMic
 
       - uses: actions/upload-artifact@v4
         with:
           name: CelularMic
           path: |
+            CelularMic-Setup.exe
             CelularMic.exe
             CelularMic.apk
             ${{ env.ZIP }}
@@ -78,10 +89,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$ZIP" CelularMic.exe CelularMic.apk preview-pc.png preview-app.png --clobber
+            gh release upload "$GITHUB_REF_NAME" "$ZIP" CelularMic-Setup.exe CelularMic.exe CelularMic.apk preview-pc.png preview-app.png --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
-              "$ZIP" CelularMic.exe CelularMic.apk preview-pc.png preview-app.png \
+              "$ZIP" CelularMic-Setup.exe CelularMic.exe CelularMic.apk preview-pc.png preview-app.png \
               --title "CelularMic $GITHUB_REF_NAME" \
               --notes "Celular como microfone do PC, sem limites. Baixe o $ZIP, rode o Instalar-CelularMic.bat no PC, instale o CelularMic.apk no celular e conecte com o código da janela do PC. Passo a passo completo no README."
           fi
