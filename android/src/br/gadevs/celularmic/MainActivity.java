@@ -71,13 +71,14 @@ public class MainActivity extends Activity {
     private Button connectButton;
     private Button muteButton;
     private Button pttButton;
-    private Button micButton;
+    private View micButton;
     private LevelView levelView;
     private SeekBar gainBar;
     private TextView gainLabel;
     private Switch voiceSwitch;
     private Switch gateSwitch;
     private Switch pttSwitch;
+    private Switch opusSwitch;
     private boolean connected;
     private ObjectAnimator pulse;
 
@@ -122,12 +123,28 @@ public class MainActivity extends Activity {
     private void updateState(String status, boolean conn, double level, long rttMs, long packetsSent) {
         boolean wasConnected = connected;
         connected = conn;
+        int phase = MicService.phase;
+        boolean active = phase == MicService.PHASE_CONNECTING
+                || phase == MicService.PHASE_CONNECTED
+                || phase == MicService.PHASE_RECONNECTING;
         statusView.setText(status);
-        statusView.setTextColor(conn ? ACCENT : TEXT);
-        statusPill.setText(conn ? "●  TRANSMITINDO" : "●  DESCONECTADO");
-        statusPill.setTextColor(conn ? ACCENT : MUTED);
-        connectButton.setText(conn ? "Desconectar" : "Conectar e transmitir");
-        connectButton.setBackground(conn ? rounded(DANGER, 14) : gradientButton());
+        statusView.setTextColor(conn ? ACCENT
+                : phase == MicService.PHASE_RECONNECTING ? AMBER : TEXT);
+        if (phase == MicService.PHASE_CONNECTED) {
+            statusPill.setText("●  TRANSMITINDO");
+            statusPill.setTextColor(ACCENT);
+        } else if (phase == MicService.PHASE_RECONNECTING) {
+            statusPill.setText("●  RECONECTANDO");
+            statusPill.setTextColor(AMBER);
+        } else if (phase == MicService.PHASE_CONNECTING) {
+            statusPill.setText("●  CONECTANDO");
+            statusPill.setTextColor(TEAL);
+        } else {
+            statusPill.setText("●  DESCONECTADO");
+            statusPill.setTextColor(MUTED);
+        }
+        connectButton.setText(active ? "Desconectar" : "Conectar e transmitir");
+        connectButton.setBackground(active ? rounded(DANGER, 14) : gradientButton());
         micButton.setBackground(circle(conn ? ACCENT : CARD_ALT, conn ? TEAL : BORDER));
         levelView.setLevel(conn ? level : 0);
         rttChip.setText("Rede: " + (rttMs >= 0 ? rttMs + " ms" : "—"));
@@ -384,6 +401,35 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Microfone desenhado à mão dentro do botão circular. */
+    public static class MicGlyphView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        public MicGlyphView(android.content.Context ctx) {
+            super(ctx);
+            setClickable(true);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float cx = w / 2, cy = h / 2;
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.FILL);
+            float capW = w * 0.26f, capH = h * 0.44f;
+            canvas.drawRoundRect(new RectF(cx - capW / 2, cy - capH * 0.78f,
+                    cx + capW / 2, cy + capH * 0.22f), capW / 2, capW / 2, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(w * 0.05f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawArc(new RectF(cx - w * 0.24f, cy - h * 0.20f,
+                    cx + w * 0.24f, cy + h * 0.30f), 0, 180, false, paint);
+            canvas.drawLine(cx, cy + h * 0.30f, cx, cy + h * 0.42f, paint);
+            canvas.drawLine(cx - w * 0.17f, cy + h * 0.42f, cx + w * 0.17f, cy + h * 0.42f, paint);
+        }
+    }
+
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
         GradientDrawable bg = new GradientDrawable(
@@ -441,11 +487,8 @@ public class MainActivity extends Activity {
         // Card do microfone
         LinearLayout micCard = card(root);
         micCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        micButton = new Button(this);
-        micButton.setText("🎙️");
-        micButton.setTextSize(40);
+        micButton = new MicGlyphView(this);
         micButton.setBackground(circle(CARD_ALT, BORDER));
-        micButton.setStateListAnimator(null);
         LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(dp(104), dp(104));
         micLp.gravity = Gravity.CENTER_HORIZONTAL;
         micLp.topMargin = dp(6);
@@ -459,7 +502,10 @@ public class MainActivity extends Activity {
         micCard.addView(micButton);
 
         statusView = new TextView(this);
-        statusView.setText("Abra o CelularMic no PC, procure o PC aqui e digite o código da janela dele.");
+        statusView.setText(prefs.getString("token", null) != null
+                ? "PC pareado lembrado. Toque em conectar — sem código. "
+                + "Se a conexão cair, o app reconecta sozinho."
+                : "Abra o CelularMic no PC, procure o PC aqui e digite o código da janela dele.");
         statusView.setTextColor(TEXT);
         statusView.setTextSize(15);
         statusView.setGravity(Gravity.CENTER);
@@ -495,7 +541,7 @@ public class MainActivity extends Activity {
         ipField = field("192.168.0.10", prefs.getString("ip", ""),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         connCard.addView(ipField);
-        Button discoverButton = bigButton("🔎  Procurar PC na rede", false);
+        Button discoverButton = bigButton("Procurar PC na rede", false);
         discoverButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -503,7 +549,7 @@ public class MainActivity extends Activity {
             }
         });
         connCard.addView(discoverButton);
-        connCard.addView(label("Código de 6 dígitos da janela do PC"));
+        connCard.addView(label("Código de 6 dígitos da janela do PC (só no primeiro pareamento)"));
         codeField = field("000000", prefs.getString("code", ""), InputType.TYPE_CLASS_NUMBER);
         codeField.setGravity(Gravity.CENTER);
         codeField.setLetterSpacing(0.35f);
@@ -522,19 +568,19 @@ public class MainActivity extends Activity {
         // Card de controles
         LinearLayout ctrlCard = card(root);
         ctrlCard.addView(sectionLabel("CONTROLES"));
-        muteButton = bigButton("🔇  Silenciar", false);
+        muteButton = bigButton("Silenciar", false);
         muteButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MicService.muted = !MicService.muted;
-                muteButton.setText(MicService.muted ? "🔊  Ativar som" : "🔇  Silenciar");
+                muteButton.setText(MicService.muted ? "Ativar som" : "Silenciar");
                 muteButton.setBackground(MicService.muted ? rounded(AMBER, 14) : rounded(CARD_ALT, 14));
                 muteButton.setTextColor(MicService.muted ? Color.BLACK : TEXT);
             }
         });
         ctrlCard.addView(muteButton);
 
-        pttButton = bigButton("🎤  Segure para falar", false);
+        pttButton = bigButton("Segure para falar", false);
         pttButton.setBackground(rounded(Color.parseColor("#1F6FEB"), 14));
         pttButton.setTextColor(Color.WHITE);
         pttButton.setOnTouchListener(new View.OnTouchListener() {
@@ -608,12 +654,28 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean("ptt", isChecked).apply();
             }
         });
+        opusSwitch = switchRow(setCard,
+                "Modo econômico (Opus)\nMenos banda, bom pra Wi-Fi fraco (Android 10+)",
+                prefs.getBoolean("opus", false));
+        opusSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
+                prefs.edit().putBoolean("opus", isChecked).apply();
+                if (isChecked && Build.VERSION.SDK_INT < 29) {
+                    Toast.makeText(MainActivity.this,
+                            "Este Android é anterior ao 10; o app vai usar PCM.",
+                            Toast.LENGTH_LONG).show();
+                } else if (connected) {
+                    Toast.makeText(MainActivity.this, "Vale na próxima conexão.", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
 
         TextView hint = new TextView(this);
         hint.setText("No PC, escolha o microfone \"CABLE Output\" no Discord, OBS ou no jogo. "
                 + "Use fone no PC para não dar eco. O áudio anda só na sua rede local.\n\n"
                 + "Dica: cabo USB com ancoragem ligada = menos atraso que Wi-Fi.\n\n"
-                + "CelularMic v1.0 • GaDevs • código aberto (MIT)");
+                + "CelularMic v1.2 • GaDevs • código aberto (MIT)");
         hint.setTextColor(MUTED);
         hint.setTextSize(13);
         hint.setGravity(Gravity.CENTER);
@@ -627,7 +689,11 @@ public class MainActivity extends Activity {
     }
 
     private void toggleConnection() {
-        if (connected || MicService.instance != null) {
+        int phase = MicService.phase;
+        boolean active = phase == MicService.PHASE_CONNECTING
+                || phase == MicService.PHASE_CONNECTED
+                || phase == MicService.PHASE_RECONNECTING;
+        if (active || MicService.instance != null) {
             Intent stop = new Intent(MainActivity.this, MicService.class)
                     .setAction(MicService.ACTION_STOP);
             startService(stop);
@@ -667,7 +733,10 @@ public class MainActivity extends Activity {
                         public void run() {
                             ipField.setText(ip);
                             prefs.edit().putString("ip", ip).apply();
-                            statusView.setText("PC encontrado: " + pcName + " (" + ip
+                            statusView.setText(prefs.getString("token", null) != null
+                                    ? "PC encontrado: " + pcName + " (" + ip
+                                    + "). Toque em conectar — pareamento lembrado, sem código."
+                                    : "PC encontrado: " + pcName + " (" + ip
                                     + "). Agora digite o código da janela dele e conecte.");
                         }
                     });
@@ -724,17 +793,22 @@ public class MainActivity extends Activity {
     private void connect() {
         String ip = ipField.getText().toString().trim();
         String code = codeField.getText().toString().trim();
-        if (ip.isEmpty()) {
+        String token = prefs.getString("token", null);
+        boolean remembered = token != null && !token.isEmpty();
+        if (ip.isEmpty() && !remembered) {
             statusView.setText("Falta o endereço do PC. Toque em \"Procurar PC na rede\".");
             return;
         }
-        if (code.length() != 6) {
+        if (!remembered && code.length() != 6) {
             statusView.setText("O código tem 6 dígitos e aparece na janela do CelularMic no PC.");
             return;
         }
-        prefs.edit().putString("ip", ip).putString("code", code).apply();
+        SharedPreferences.Editor edit = prefs.edit();
+        if (!ip.isEmpty()) edit.putString("ip", ip);
+        if (code.length() == 6) edit.putString("code", code);
+        edit.apply();
         MicService.muted = false;
-        muteButton.setText("🔇  Silenciar");
+        muteButton.setText("Silenciar");
         muteButton.setBackground(rounded(CARD_ALT, 14));
         muteButton.setTextColor(TEXT);
 
@@ -742,13 +816,16 @@ public class MainActivity extends Activity {
                 .setAction(MicService.ACTION_START)
                 .putExtra("ip", ip)
                 .putExtra("port", UDP_PORT)
-                .putExtra("code", code)
-                .putExtra("voiceMode", voiceSwitch.isChecked());
+                .putExtra("code", code.length() == 6 ? code : null)
+                .putExtra("token", token)
+                .putExtra("voiceMode", voiceSwitch.isChecked())
+                .putExtra("opusMode", opusSwitch.isChecked());
         if (Build.VERSION.SDK_INT >= 26) {
             startForegroundService(intent);
         } else {
             startService(intent);
         }
-        statusView.setText("Conectando ao PC " + ip + "...");
+        statusView.setText(ip.isEmpty() ? "Procurando o PC pareado na rede..."
+                : "Conectando ao PC " + ip + "...");
     }
 }

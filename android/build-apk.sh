@@ -8,7 +8,13 @@ JAVA_HOME="${JAVA_HOME:-}"
 SDK="${ANDROID_SDK:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 BT="$SDK/build-tools/34.0.0"
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
+# Keystore estável (CI/release): defina KEYSTORE (arquivo existente),
+# KEYSTORE_PASS, KEY_ALIAS e KEY_PASS (em PKCS12, KEY_PASS = KEYSTORE_PASS).
+# Sem isso, usa/gera a debug local.
 KEYSTORE="${KEYSTORE:-$HOME/.celularmic-debug.keystore}"
+KEYSTORE_PASS="${KEYSTORE_PASS:-celularmic}"
+KEY_ALIAS="${KEY_ALIAS:-celularmic}"
+KEY_PASS="${KEY_PASS:-$KEYSTORE_PASS}"
 OUT="${OUT:-../CelularMic.apk}"
 if [ -n "$JAVA_HOME" ]; then export JAVA_HOME PATH="$JAVA_HOME/bin:$PATH"; fi
 
@@ -34,12 +40,13 @@ fi
 
 if [ ! -f "$KEYSTORE" ]; then
   mkdir -p "$(dirname "$KEYSTORE")"
-  keytool -genkeypair -keystore "$KEYSTORE" -alias celularmic \
+  keytool -genkeypair -keystore "$KEYSTORE" -alias "$KEY_ALIAS" \
     -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass celularmic -keypass celularmic \
+    -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
     -dname "CN=CelularMic, O=GaDevs, C=BR"
 fi
-"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:celularmic \
-  --key-pass pass:celularmic --out "$OUT" build/aligned.apk
+"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass "pass:$KEYSTORE_PASS" \
+  --ks-key-alias "$KEY_ALIAS" --key-pass "pass:$KEY_PASS" \
+  --out "$OUT" build/aligned.apk
 "$BT/apksigner" verify "$OUT"
 echo "APK pronto: $OUT"

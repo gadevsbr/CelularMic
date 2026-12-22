@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -102,6 +103,11 @@ type server struct {
 	udpSession atomic.Uint32
 	pcGainBits atomic.Uint64 // ganho do PC (janela), 1.0 = 100%
 	pcMuted    atomic.Bool
+	pttMode    atomic.Bool // push-to-talk no PC (segurar F8)
+	pttHeld    atomic.Bool
+	jitterBits atomic.Uint64 // jitter estimado da rede (ms, float64)
+	pairToken  string        // token de pareamento lembrado (persistido)
+	lastPCM    []byte        // último quadro p/ PLC (protegido por mu)
 
 	mu          sync.Mutex
 	client      net.Conn
@@ -182,8 +188,9 @@ func (s *server) feeder() {
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
 	for range ticker.C {
+		s.expireClient()
 		if !started {
-			if s.ring.len() < targetBuffer {
+			if s.ring.len() < s.adaptiveTarget() {
 				s.emit(silence)
 				continue
 			}
@@ -208,7 +215,7 @@ func (s *server) feeder() {
 func (s *server) emit(chunk []byte) {
 	processed := s.dsp.process(chunk)
 	// Mute/ganho do PC (controles da janela).
-	if s.pcMuted.Load() {
+	if s.pcMuted.Load() || (s.pttMode.Load() && !s.pttHeld.Load()) {
 		processed = make([]byte, len(processed))
 	} else if g := s.pcGain(); g != 1 {
 		out := make([]byte, len(processed))
@@ -259,8 +266,69 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"buffer_ms":  s.ring.len() * 1000 / (sampleRate * 2),
 		"descartado": s.ring.dropped,
 		"taxa_hz":    sampleRate,
-		"versao":     "1.0.0",
+		"versao":     "1.2.0",
 	})
+}
+
+// adaptiveTarget: buffer inicial conforme o jitter medido da rede
+// (40 ms em rede limpa, até 160 ms em Wi-Fi ruim).
+func (s *server) adaptiveTarget() int {
+	j := math.Float64frombits(s.jitterBits.Load())
+	ms := 40 + j*2
+	if ms < 40 {
+		ms = 40
+	}
+	if ms > 160 {
+		ms = 160
+	}
+	return int(ms) * sampleRate * 2 / 1000
+}
+
+// expireClient limpa o estado se o celular sumiu sem avisar (BYE).
+func (s *server) expireClient() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.clientIP != "" && time.Since(s.lastSeen) > 6*time.Second {
+		s.clientIP = ""
+		s.source = ""
+		s.udpSession.Store(0)
+		s.seqInit = false
+	}
+}
+
+// loadOrCreatePairToken: token que o app guarda para reconectar sem
+// digitar o código de novo. Fica em %APPDATA%\CelularMic (ou ~/.config).
+func loadOrCreatePairToken() string {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir = "."
+	}
+	dir = filepath.Join(dir, "CelularMic")
+	_ = os.MkdirAll(dir, 0o755)
+	path := filepath.Join(dir, "pareamento.txt")
+	if data, err := os.ReadFile(path); err == nil {
+		tok := strings.TrimSpace(string(data))
+		if len(tok) >= 16 {
+			return tok
+		}
+	}
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	tok := fmt.Sprintf("%x", b)
+	_ = os.WriteFile(path, []byte(tok), 0o600)
+	return tok
+}
+
+// rotatePairToken esquece o celular pareado (novo token).
+func (s *server) rotatePairToken() {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		dir = "."
+	}
+	_ = os.Remove(filepath.Join(dir, "CelularMic", "pareamento.txt"))
+	s.mu.Lock()
+	s.pairToken = loadOrCreatePairToken()
+	s.mu.Unlock()
 }
 
 func lanIPs() []net.IP {
@@ -340,7 +408,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	s := &server{token: makeToken(), ring: &ring{}, sink: sink, dsp: newDSP(!*noFilter)}
+	s := &server{token: makeToken(), ring: &ring{}, sink: sink, dsp: newDSP(!*noFilter), pairToken: loadOrCreatePairToken()}
 	s.monitor.Store(*monitor || cable == "")
 	s.pcGainBits.Store(math.Float64bits(1))
 	if *record != "" {

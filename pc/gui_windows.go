@@ -9,6 +9,9 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -68,6 +71,20 @@ var (
 	procArc                = gdi32.NewProc("Arc")
 	procGetDeviceCaps      = gdi32.NewProc("GetDeviceCaps")
 
+	procRegisterHotKey   = user32.NewProc("RegisterHotKey")
+	procGetAsyncKeyState = user32.NewProc("GetAsyncKeyState")
+	procCreatePopupMenu  = user32.NewProc("CreatePopupMenu")
+	procAppendMenuW      = user32.NewProc("AppendMenuW")
+	procTrackPopupMenu   = user32.NewProc("TrackPopupMenu")
+	procDestroyMenu      = user32.NewProc("DestroyMenu")
+	procSetForegroundWin = user32.NewProc("SetForegroundWindow")
+	procGetCursorPos     = user32.NewProc("GetCursorPos")
+	procLoadIconW        = user32.NewProc("LoadIconW")
+	procShowWindowAsync  = user32.NewProc("ShowWindowAsync")
+
+	shell32gui          = syscall.NewLazyDLL("shell32.dll")
+	procShellNotifyIcon = shell32gui.NewProc("Shell_NotifyIconW")
+
 	procGlobalAlloc      = kernel32.NewProc("GlobalAlloc")
 	procGlobalLock       = kernel32.NewProc("GlobalLock")
 	procGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
@@ -84,6 +101,11 @@ const (
 	wmMouseMove   = 0x0200
 	wmLButtonDown = 0x0201
 	wmLButtonUp   = 0x0202
+	wmHotkey      = 0x0312
+	wmCommand     = 0x0111
+	wmTray        = 0x0401 // WM_USER + 1
+	swHide        = 0
+	swRestore     = 9
 
 	wsOverlapped  = 0x00000000
 	wsCaption     = 0x00C00000
@@ -182,20 +204,21 @@ type guiButton struct {
 }
 
 type guiState struct {
-	s        *server
-	info     guiInfo
-	hwnd     uintptr
-	scale    float64
-	qr       [][]bool
-	hover    string
-	pressed  string
-	dragging bool
-	level    float64
-	fonts    map[string]uintptr
-	buttons  []guiButton
-	slider   rect
-	flash    string
-	flashAt  time.Time
+	s         *server
+	info      guiInfo
+	hwnd      uintptr
+	scale     float64
+	qr        [][]bool
+	hover     string
+	pressed   string
+	dragging  bool
+	level     float64
+	fonts     map[string]uintptr
+	buttons   []guiButton
+	slider    rect
+	flash     string
+	flashAt   time.Time
+	autostart bool
 }
 
 var gui *guiState
@@ -212,6 +235,12 @@ func showError(title, msg string) {
 }
 
 func runGUI(s *server, info guiInfo) bool {
+	// A janela Win32 pertence à thread que a criou: sem travar a
+	// goroutine nesta thread do SO, o Go pode migrá-la e a fila de
+	// mensagens para de ser entregue — a janela congela depois de
+	// alguns minutos (bug relatado na v1.1.0).
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	procSetProcessDPIAware.Call()
 	gui = &guiState{s: s, info: info, scale: 1, fonts: map[string]uintptr{}}
 	if dc, _, _ := procGetDC.Call(0); dc != 0 {
@@ -253,10 +282,13 @@ func runGUI(s *server, info guiInfo) bool {
 		return false
 	}
 	gui.hwnd = hwnd
+	gui.autostart = autostartEnabled()
 	gui.makeFonts()
+	gui.addTrayIcon()
+	gui.registerHotkeys()
 	procShowWindow.Call(hwnd, swShow)
 	procUpdateWindow.Call(hwnd)
-	procSetTimer.Call(hwnd, 1, 80, 0)
+	procSetTimer.Call(hwnd, 1, 100, 0)
 
 	var m msg
 	for {
@@ -267,6 +299,7 @@ func runGUI(s *server, info guiInfo) bool {
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&m)))
 	}
+	gui.removeTrayIcon()
 	for _, f := range gui.fonts {
 		procDeleteObject.Call(f)
 	}
@@ -304,6 +337,9 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 	case wmEraseBkgnd:
 		return 1
 	case wmTimer:
+		// Push-to-talk: F8 segurado (consulta o estado da tecla).
+		down, _, _ := procGetAsyncKeyState.Call(0x77)
+		gui.s.pttHeld.Store(down&0x8000 != 0)
 		procInvalidateRect.Call(hwnd, 0, 0)
 		return 0
 	case wmPaint:
@@ -374,7 +410,46 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 		}
 		procInvalidateRect.Call(hwnd, 0, 0)
 		return 0
-	case wmClose, wmDestroy:
+	case wmHotkey:
+		switch wParam {
+		case 1: // Ctrl+Shift+M: mute
+			gui.s.pcMuted.Store(!gui.s.pcMuted.Load())
+		case 2: // Ctrl+Shift+P: modo push-to-talk (segurar F8)
+			gui.s.pttMode.Store(!gui.s.pttMode.Load())
+			if gui.s.pttMode.Load() {
+				gui.s.addLog("Push-to-talk ligado: segure F8 para falar (Ctrl+Shift+P desliga).")
+			} else {
+				gui.s.addLog("Push-to-talk desligado.")
+			}
+		}
+		procInvalidateRect.Call(hwnd, 0, 0)
+		return 0
+	case wmTray:
+		switch uint32(lParam) {
+		case 0x0203: // WM_LBUTTONDBLCLK
+			gui.showWindow()
+		case 0x0205: // WM_RBUTTONUP
+			gui.trayMenu()
+		}
+		return 0
+	case wmCommand:
+		switch uint32(wParam & 0xFFFF) {
+		case 101:
+			gui.showWindow()
+		case 102:
+			gui.s.pcMuted.Store(!gui.s.pcMuted.Load())
+		case 103:
+			gui.toggleAutostart()
+		case 104:
+			procPostQuitMessage.Call(0)
+		}
+		return 0
+	case wmClose:
+		// Fechar minimiza para a bandeja; sair de verdade é pelo menu dela.
+		procShowWindow.Call(hwnd, swHide)
+		gui.s.addLog("Minimizado para a bandeja (perto do relógio). Clique duplo para voltar.")
+		return 0
+	case wmDestroy:
 		procPostQuitMessage.Call(0)
 		return 0
 	}
@@ -406,6 +481,11 @@ func (g *guiState) click(id string) {
 		g.flashAt = time.Now()
 	case "mute":
 		g.s.pcMuted.Store(!g.s.pcMuted.Load())
+	case "autostart":
+		g.toggleAutostart()
+	case "forget":
+		g.s.rotatePairToken()
+		g.s.addLog("Celular pareado esquecido: na próxima vez ele pede o código.")
 	case "output":
 		wantMonitor := !g.s.monitor.Load()
 		if err := g.s.switchSink(wantMonitor); err != nil {
@@ -730,10 +810,16 @@ func (g *guiState) draw(hdc uintptr) {
 			g.R(476, 586, 448, 36), "smallB", colAmber, dtLeft|dtWordBreak)
 	} else if lastLog != "" {
 		g.text(hdc, lastLog, g.R(476, 592, 448, 36), "small", colMuted, dtLeft|dtWordBreak)
-	} else {
-		g.text(hdc, "Deixe esta janela aberta enquanto usa. Fechar encerra o microfone.",
-			g.R(476, 592, 448, 36), "small", colMuted, dtLeft|dtWordBreak)
+	} else if lastLog == "" {
+		g.text(hdc, "Ctrl+Shift+M silencia · Ctrl+Shift+P push-to-talk (segure F8) · fechar minimiza para a bandeja.",
+			g.R(476, 588, 448, 18), "small", colMuted, dtLeft|dtSingleLine)
 	}
+	autoLabel := "Iniciar com o Windows: desligado"
+	if g.autostart {
+		autoLabel = "Iniciar com o Windows: ligado"
+	}
+	g.button(hdc, guiButton{id: "autostart", r: g.R(476, 604, 216, 36), label: autoLabel, style: "ghost"})
+	g.button(hdc, guiButton{id: "forget", r: g.R(708, 604, 216, 36), label: "Esquecer celular pareado", style: "ghost"})
 }
 
 func (g *guiState) drawLogo(hdc uintptr, r rect) {
@@ -777,4 +863,120 @@ func blend(a, b uint32, t float64) uint32 {
 		return uint32(float64(x) + (float64(y)-float64(x))*t)
 	}
 	return mix(a>>16&0xFF, b>>16&0xFF)<<16 | mix(a>>8&0xFF, b>>8&0xFF)<<8 | mix(a&0xFF, b&0xFF)
+}
+
+// ---------- bandeja, atalhos globais e autostart ----------
+
+type notifyIconData struct {
+	cbSize           uint32
+	hWnd             uintptr
+	uID              uint32
+	uFlags           uint32
+	uCallbackMessage uint32
+	hIcon            uintptr
+	szTip            [128]uint16
+	dwState          uint32
+	dwStateMask      uint32
+	szInfo           [256]uint16
+	uTimeout         uint32
+	szInfoTitle      [64]uint16
+	dwInfoFlags      uint32
+	guidItem         [16]byte
+	hBalloonIcon     uintptr
+}
+
+func (g *guiState) trayData() notifyIconData {
+	hInstance, _, _ := procGetModuleHandleW.Call(0)
+	icon, _, _ := procLoadIconW.Call(hInstance, 1) // ícone do exe (rsrc)
+	if icon == 0 {
+		icon, _, _ = procLoadIconW.Call(0, 32512)
+	}
+	nid := notifyIconData{
+		hWnd: g.hwnd, uID: 1,
+		uFlags:           0x01 | 0x02 | 0x04, // MESSAGE | ICON | TIP
+		uCallbackMessage: wmTray,
+		hIcon:            icon,
+	}
+	nid.cbSize = uint32(unsafe.Sizeof(nid))
+	tip, _ := syscall.UTF16FromString("CelularMic — celular como microfone do PC")
+	copy(nid.szTip[:], tip)
+	return nid
+}
+
+func (g *guiState) addTrayIcon() {
+	nid := g.trayData()
+	procShellNotifyIcon.Call(0, uintptr(unsafe.Pointer(&nid))) // NIM_ADD
+}
+
+func (g *guiState) removeTrayIcon() {
+	nid := g.trayData()
+	procShellNotifyIcon.Call(2, uintptr(unsafe.Pointer(&nid))) // NIM_DELETE
+}
+
+func (g *guiState) showWindow() {
+	procShowWindowAsync.Call(g.hwnd, swRestore)
+	procSetForegroundWin.Call(g.hwnd)
+	procInvalidateRect.Call(g.hwnd, 0, 0)
+}
+
+func (g *guiState) trayMenu() {
+	menu, _, _ := procCreatePopupMenu.Call()
+	add := func(id uintptr, label string) {
+		t, _ := syscall.UTF16PtrFromString(label)
+		procAppendMenuW.Call(menu, 0, id, uintptr(unsafe.Pointer(t)))
+	}
+	add(101, "Abrir o CelularMic")
+	if g.s.pcMuted.Load() {
+		add(102, "Ativar som")
+	} else {
+		add(102, "Silenciar no PC")
+	}
+	if g.autostart {
+		add(103, "Iniciar com o Windows: ligado")
+	} else {
+		add(103, "Iniciar com o Windows: desligado")
+	}
+	procAppendMenuW.Call(menu, 0x0800, 0, 0) // separador
+	add(104, "Sair")
+	var pt struct{ x, y int32 }
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
+	procSetForegroundWin.Call(g.hwnd)
+	procTrackPopupMenu.Call(menu, 0x0002, uintptr(pt.x), uintptr(pt.y), 0, g.hwnd, 0)
+	procDestroyMenu.Call(menu)
+}
+
+func (g *guiState) registerHotkeys() {
+	const modControlShift = 0x0002 | 0x0004
+	procRegisterHotKey.Call(g.hwnd, 1, modControlShift, 'M')
+	procRegisterHotKey.Call(g.hwnd, 2, modControlShift, 'P')
+}
+
+const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+
+func autostartEnabled() bool {
+	cmd := exec.Command("reg", "query", runKey, "/v", "CelularMic")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd.Run() == nil
+}
+
+func (g *guiState) toggleAutostart() {
+	if g.autostart {
+		cmd := exec.Command("reg", "delete", runKey, "/v", "CelularMic", "/f")
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		_ = cmd.Run()
+		g.autostart = false
+		g.s.addLog("Não vai mais iniciar com o Windows.")
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	cmd := exec.Command("reg", "add", runKey, "/v", "CelularMic", "/t", "REG_SZ",
+		"/d", `"`+exe+`"`, "/f")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if err := cmd.Run(); err == nil {
+		g.autostart = true
+		g.s.addLog("Vai iniciar junto com o Windows.")
+	}
 }

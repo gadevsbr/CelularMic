@@ -17,11 +17,15 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/pion/opus"
 )
 
 const (
@@ -79,7 +83,15 @@ func (s *server) handleUDPPacket(conn net.PacketConn, addr net.Addr, packet []by
 			return // sessão antiga ou não pareada
 		}
 		s.touchApp(addr)
-		s.onUDPSeq(seq, packet[udpHeaderSize:])
+		payload := packet[udpHeaderSize:]
+		if packet[3]&1 != 0 { // flags bit0: quadro Opus de 20 ms
+			pcm, err := s.decodeOpus(payload)
+			if err != nil {
+				return
+			}
+			payload = pcm
+		}
+		s.onUDPSeq(seq, binary.BigEndian.Uint32(packet[12:16]), payload)
 		return
 	}
 
@@ -89,11 +101,25 @@ func (s *server) handleUDPPacket(conn net.PacketConn, addr net.Addr, packet []by
 	}
 	switch parts[0] {
 	case "HELLO":
-		if len(parts) < 2 || parts[1] != s.token {
+		// HELLO <código> <nome>  ou  HELLO TOKEN <token> <nome>
+		s.mu.Lock()
+		pairToken := s.pairToken
+		s.mu.Unlock()
+		byToken := len(parts) >= 3 && parts[1] == "TOKEN"
+		ok := false
+		nameParts := parts[2:]
+		if byToken {
+			ok = pairToken != "" && parts[2] == pairToken
+			nameParts = parts[3:]
+		} else if len(parts) >= 2 {
+			ok = parts[1] == s.token
+		}
+		if !ok {
 			_, _ = conn.WriteTo([]byte("ERRO codigo"), addr)
-			fmt.Println("[app] tentativa com código errado de", addr)
+			fmt.Println("[app] tentativa com código/token errado de", addr)
 			return
 		}
+		_ = nameParts
 		var b [4]byte
 		_, _ = rand.Read(b[:])
 		session := binary.BigEndian.Uint32(b[:])
@@ -108,11 +134,12 @@ func (s *server) handleUDPPacket(conn net.PacketConn, addr net.Addr, packet []by
 		s.lastSeen = time.Now()
 		s.mu.Unlock()
 		name := "celular"
-		if len(parts) > 2 {
-			name = strings.Join(parts[2:], " ")
+		if len(nameParts) > 0 {
+			name = strings.Join(nameParts, " ")
 		}
 		fmt.Printf("[app] %s conectado (%s)\n", name, addrIP(addr))
-		_, _ = conn.WriteTo([]byte(fmt.Sprintf("OK %d", session)), addr)
+		s.addLog(name + " conectado (" + addrIP(addr) + ")")
+		_, _ = conn.WriteTo([]byte(fmt.Sprintf("OK %d %s", session, pairToken)), addr)
 	case "PING":
 		if len(parts) == 3 {
 			if sess, err := strconv.ParseUint(parts[1], 10, 32); err == nil &&
@@ -157,7 +184,21 @@ func (s *server) touchApp(addr net.Addr) {
 // onUDPSeq entrega o áudio na ordem, contando perdas. Lacuna pequena
 // (até 5 quadros) vira silêncio do mesmo tamanho para o relógio do
 // microfone virtual não pular; lacuna grande é pausa de verdade.
-func (s *server) onUDPSeq(seq uint32, payload []byte) {
+var lastArrival time.Time
+var lastStamp uint32
+
+func (s *server) onUDPSeq(seq uint32, stamp uint32, payload []byte) {
+	// Jitter: diferença entre o espaçamento de chegada e o do relógio
+	// do celular, suavizada (EMA). Alimenta o buffer adaptativo.
+	now := time.Now()
+	if !lastArrival.IsZero() && stamp > lastStamp {
+		arrivalGap := float64(now.Sub(lastArrival).Milliseconds())
+		stampGap := float64(stamp - lastStamp)
+		dev := math.Abs(arrivalGap - stampGap)
+		prev := math.Float64frombits(s.jitterBits.Load())
+		s.jitterBits.Store(math.Float64bits(prev*0.9 + dev*0.1))
+	}
+	lastArrival, lastStamp = now, stamp
 	s.mu.Lock()
 	if !s.seqInit {
 		s.expectedSeq = seq
@@ -172,12 +213,68 @@ func (s *server) onUDPSeq(seq uint32, payload []byte) {
 	if diff > 0 {
 		s.lost.Add(int64(diff))
 		if diff <= 5 {
-			silence := make([]byte, int(diff)*len(payload))
-			s.ring.push(silence)
-			s.samples.Add(int64(len(silence) / 2))
+			// PLC: repete o último quadro com fade, em vez de silêncio —
+			// esconde a perda sem picotar a voz.
+			for i := int32(0); i < diff; i++ {
+				s.ring.push(plcFrame(s.lastPCM, len(payload), i))
+				s.samples.Add(int64(len(payload) / 2))
+			}
 		}
 	}
 	s.expectedSeq = seq + 1
+	s.lastPCM = append(s.lastPCM[:0], payload...)
 	s.mu.Unlock()
 	s.onAudio(payload)
+}
+
+// plcFrame gera o quadro de preenchimento: último áudio com ganho
+// decrescente (0.75, 0.56, 0.42...), ou silêncio se não há histórico.
+func plcFrame(last []byte, size int, step int32) []byte {
+	out := make([]byte, size)
+	if len(last) == 0 {
+		return out
+	}
+	gain := math.Pow(0.75, float64(step+1))
+	for i := 0; i+1 < size && i+1 < len(last); i += 2 {
+		v := float64(int16(binary.LittleEndian.Uint16(last[i:]))) * gain
+		binary.LittleEndian.PutUint16(out[i:], uint16(int16(v)))
+	}
+	return out
+}
+
+// ---------- Opus (modo econômico) ----------
+
+var (
+	opusMu      sync.Mutex
+	opusDecoder *opus.Decoder
+)
+
+// decodeOpus converte um quadro Opus (20 ms, 48 kHz mono) em PCM16.
+// Decodificador puro em Go (pion/opus), sem cgo.
+func (s *server) decodeOpus(frame []byte) ([]byte, error) {
+	opusMu.Lock()
+	defer opusMu.Unlock()
+	if opusDecoder == nil {
+		d, err := opus.NewDecoderWithOutput(sampleRate, 1)
+		if err != nil {
+			return nil, err
+		}
+		opusDecoder = &d
+	}
+	out := make([]int16, 960) // 20 ms
+	n, err := opusDecoder.DecodeToInt16(frame, out)
+	if err != nil {
+		return nil, err
+	}
+	if n <= 0 {
+		n = 960
+	}
+	if n > len(out) {
+		n = len(out)
+	}
+	pcm := make([]byte, n*2)
+	for i := 0; i < n; i++ {
+		binary.LittleEndian.PutUint16(pcm[i*2:], uint16(out[i]))
+	}
+	return pcm, nil
 }

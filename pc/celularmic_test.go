@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/pion/opus"
 	"math"
 	"net"
 	"os"
@@ -133,11 +134,11 @@ func TestLimiterNaoEstoura(t *testing.T) {
 	}
 }
 
-func TestSeqComLacunaViraSilencioEContaPerda(t *testing.T) {
+func TestSeqComLacunaPreencheEContaPerda(t *testing.T) {
 	s := &server{ring: &ring{}, dsp: newDSP(true)}
 	frame := pcm(make([]int16, 480)...)
-	s.onUDPSeq(10, frame)
-	s.onUDPSeq(13, frame) // perdeu 11 e 12
+	s.onUDPSeq(10, 1000, frame)
+	s.onUDPSeq(13, 1030, frame) // perdeu 11 e 12
 	if s.lost.Load() != 2 {
 		t.Fatalf("perdidos = %d, esperado 2", s.lost.Load())
 	}
@@ -145,7 +146,7 @@ func TestSeqComLacunaViraSilencioEContaPerda(t *testing.T) {
 	if s.ring.len() != 4*len(frame) {
 		t.Fatalf("ring = %d bytes, esperado %d", s.ring.len(), 4*len(frame))
 	}
-	s.onUDPSeq(12, frame) // atrasado/duplicado: descarta
+	s.onUDPSeq(12, 1020, frame) // atrasado/duplicado: descarta
 	if s.duplicates.Load() != 1 {
 		t.Fatalf("duplicados = %d, esperado 1", s.duplicates.Load())
 	}
@@ -169,5 +170,71 @@ func TestGravadorWAV(t *testing.T) {
 	raw, _ := os.ReadFile(path)
 	if string(raw[0:4]) != "RIFF" || binary.LittleEndian.Uint32(raw[40:44]) != 96000 {
 		t.Fatal("cabeçalho WAV incorreto")
+	}
+}
+
+func TestPLCRepeteUltimoQuadroComFade(t *testing.T) {
+	last := pcm(10000, -10000, 5000)
+	out := plcFrame(last, len(last), 0)
+	v := int16(binary.LittleEndian.Uint16(out[0:]))
+	if v != 7500 {
+		t.Fatalf("PLC 1o passo = %d, esperado 7500 (fade 0.75)", v)
+	}
+	out2 := plcFrame(last, len(last), 1)
+	v2 := int16(binary.LittleEndian.Uint16(out2[0:]))
+	if v2 >= v || v2 <= 0 {
+		t.Fatalf("PLC 2o passo = %d, esperado entre 1 e %d", v2, v)
+	}
+	if got := plcFrame(nil, 960, 0); len(got) != 960 {
+		t.Fatalf("PLC sem histórico = %d bytes", len(got))
+	}
+}
+
+func TestBufferAdaptativo(t *testing.T) {
+	s := &server{}
+	if got := s.adaptiveTarget(); got != 40*96 {
+		t.Fatalf("sem jitter: %d bytes, esperado %d (40 ms)", got, 40*96)
+	}
+	s.jitterBits.Store(math.Float64bits(30))
+	if got := s.adaptiveTarget(); got != 100*96 {
+		t.Fatalf("jitter 30: %d bytes, esperado %d (100 ms)", got, 100*96)
+	}
+	s.jitterBits.Store(math.Float64bits(500))
+	if got := s.adaptiveTarget(); got != 160*96 {
+		t.Fatalf("jitter alto: %d bytes, esperado teto %d (160 ms)", got, 160*96)
+	}
+}
+
+func TestOpusRoundTrip(t *testing.T) {
+	enc, err := opus.NewEncoder(opus.WithSampleRate(48000), opus.WithChannels(1),
+		opus.WithBitrate(32000))
+	if err != nil {
+		t.Skip("encoder opus indisponível:", err)
+	}
+	pcm := make([]byte, 960*2)
+	for i := 0; i < 960; i++ {
+		v := int16(12000 * math.Sin(2*math.Pi*440*float64(i)/48000))
+		binary.LittleEndian.PutUint16(pcm[i*2:], uint16(v))
+	}
+	frame := make([]byte, 1500)
+	n, err := enc.Encode(pcm, frame)
+	if err != nil || n == 0 {
+		t.Fatalf("encode opus: n=%d err=%v", n, err)
+	}
+	s := &server{}
+	out, err := s.decodeOpus(frame[:n])
+	if err != nil {
+		t.Fatal("decode opus:", err)
+	}
+	if len(out) != 960*2 {
+		t.Fatalf("PCM decodificado = %d bytes, esperado %d", len(out), 960*2)
+	}
+	var sum float64
+	for i := 0; i+1 < len(out); i += 2 {
+		v := float64(int16(binary.LittleEndian.Uint16(out[i:]))) / 32768
+		sum += v * v
+	}
+	if rms := math.Sqrt(sum / 960); rms < 0.05 {
+		t.Fatalf("RMS decodificado muito baixo: %f", rms)
 	}
 }

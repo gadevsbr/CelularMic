@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -43,7 +44,7 @@ func gunzip(data []byte) ([]byte, error) {
 }
 
 const (
-	version     = "1.1.0"
+	version     = "1.2.0"
 	driverURL   = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip"
 	installName = "CelularMic"
 )
@@ -239,6 +240,8 @@ func main() {
 			return
 		}
 	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	procSetProcessDPIAware.Call()
 	if dc, _, _ := procGetDC.Call(0); dc != 0 {
 		dpi, _, _ := procGetDeviceCaps.Call(dc, 88)

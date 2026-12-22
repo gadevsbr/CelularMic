@@ -34,7 +34,7 @@ O IP do PC é o endereço de origem da resposta.
 Mensagens de texto UTF-8:
 
 ```
-HELLO <código-6-dígitos> <nome do aparelho>   ->  OK <sessão>   |   ERRO codigo
+HELLO <código-6-dígitos> <nome do aparelho>   ->  OK <sessão> <token>   |   ERRO codigo
 PING  <sessão> <timestamp-ms>                 ->  PONG <timestamp-ms>
 BYE   <sessão>
 ```
@@ -88,3 +88,10 @@ Regras do receptor:
 5. Saída `waveOut` (winmm) para o **CABLE Input** do VB-CABLE;
    os programas leem o **CABLE Output** como microfone.
    Sem o VB-CABLE, cai para os alto-falantes (modo teste/monitor).
+
+## Modo econômico (Opus)
+
+Com o toggle ligado no app (Android 10+), o byte de flags vale `1` e o
+payload é um quadro Opus de 20 ms (48 kHz mono, ~32 kbps) em vez de
+PCM. O PC decodifica com um decodificador puro em Go. Flags `0` é o
+PCM de sempre; os dois podem alternar entre sessões.

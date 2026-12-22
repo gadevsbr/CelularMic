@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.2.0 — 2026-12-22
+
+- **Correção do travamento da janela** após alguns minutos: a goroutine
+  da GUI agora fica travada na thread do SO que criou a janela
+  (`runtime.LockOSThread`); sem isso o Go podia migrá-la e a fila de
+  mensagens do Windows parava de ser entregue.
+- **Reconexão automática + pareamento lembrado**: o app guarda um token
+  e reconecta sozinho (com redescoberta do PC) sem digitar código.
+- **Bandeja do sistema** (fechar minimiza), **iniciar com o Windows**,
+  **atalhos globais**: Ctrl+Shift+M silencia, Ctrl+Shift+P liga o
+  push-to-talk (segurar F8).
+- **Áudio**: PLC (perda de pacote vira repetição com fade, não silêncio),
+  buffer adaptativo pelo jitter medido e **modo econômico Opus**
+  opcional no app (Android 10+, 32 kbps) com decodificador puro em Go.
+- **Assinatura estável do APK** via keystore fixa em secret do CI:
+  atualizações instalam por cima a partir desta versão. Quem veio da
+  v1.1.0 ou anterior precisa desinstalar uma vez (assinatura antiga era
+  gerada a cada build).
+
 ## v1.1.0 — 2026-12-22
 
 - **CelularMic-Setup.exe**: instalador de um clique na mesma identidade
