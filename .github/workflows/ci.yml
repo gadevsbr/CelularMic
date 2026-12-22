@@ -52,11 +52,14 @@ jobs:
       - name: Compilar CelularMic.apk
         env:
           OUT: ${{ github.workspace }}/CelularMic.apk
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_B64_1: ${{ secrets.ANDROID_KEYSTORE_B64_1 }}
+          KEYSTORE_B64_2: ${{ secrets.ANDROID_KEYSTORE_B64_2 }}
+          KEYSTORE_B64_3: ${{ secrets.ANDROID_KEYSTORE_B64_3 }}
+          KEYSTORE_B64_4: ${{ secrets.ANDROID_KEYSTORE_B64_4 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/celularmic.keystore"
+          if [ -n "$KEYSTORE_B64_1" ]; then
+            printf '%s%s%s%s' "$KEYSTORE_B64_1" "$KEYSTORE_B64_2" "$KEYSTORE_B64_3" "$KEYSTORE_B64_4" | base64 -d > "$RUNNER_TEMP/celularmic.keystore"
             wc -c "$RUNNER_TEMP/celularmic.keystore"
             sha256sum "$RUNNER_TEMP/celularmic.keystore"
             export KEYSTORE="$RUNNER_TEMP/celularmic.keystore"
