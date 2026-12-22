@@ -3,219 +3,457 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CelularMic — seu celular é o microfone do PC, sem limites</title>
-<meta name="description" content="Transforme o microfone do celular no microfone do Windows. Sem conta, sem assinatura, sem limite de tempo. Open source (MIT), o áudio anda só na sua rede local.">
-<meta property="og:title" content="CelularMic — seu celular é o microfone do PC, sem limites">
-<meta property="og:description" content="Sem conta, sem assinatura, sem limite de tempo. App Android de 51 KB + exe em Go. Open source.">
+<title>CelularMic — o celular vira o microfone do PC</title>
+<meta name="description" content="Open source, sem conta e sem limite de tempo. O áudio anda só na sua rede local. App Android de 51 KB + programa em Go para Windows.">
+<meta property="og:title" content="CelularMic — o celular vira o microfone do PC">
+<meta property="og:description" content="Sem conta, sem assinatura, sem limite. Open source (MIT).">
 <meta property="og:image" content="https://github.com/gadevsbr/CelularMic/releases/download/v1.0.0/preview-pc.png">
 <meta property="og:type" content="website">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%232DD4BF'/%3E%3Cstop offset='1' stop-color='%232FBF71'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Crect x='26' y='10' width='12' height='24' rx='6' fill='white'/%3E%3Cpath d='M18 28a14 14 0 0 0 28 0' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M32 42v8M22 50h20' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232FBF71'/%3E%3Crect x='26' y='10' width='12' height='24' rx='6' fill='white'/%3E%3Cpath d='M18 28a14 14 0 0 0 28 0' fill='none' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M32 42v8M22 50h20' stroke='white' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#0B0F14; --card:#141B24; --card-alt:#1A232F; --border:#223041;
-    --text:#EDF2F7; --muted:#8A97A5; --accent:#2FBF71; --teal:#2DD4BF;
-    --amber:#F5A524; --danger:#E5484D; --radius:20px;
+    --bg:#0B0F14; --panel:#10161E; --panel2:#141B24; --line:#1E2937; --line2:#2A394B;
+    --text:#EDF2F7; --muted:#93A1B0; --faint:#5D6B7A;
+    --green:#2FBF71; --teal:#2DD4BF; --amber:#F5A524; --red:#E5484D;
+    --sans:"Inter",system-ui,sans-serif;
+    --display:"Space Grotesk","Inter",system-ui,sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html{scroll-behavior:smooth}
-  body{
-    background:radial-gradient(1100px 520px at 50% -120px, rgba(45,212,191,.14), transparent 60%),
-               radial-gradient(900px 480px at 85% 10%, rgba(47,191,113,.10), transparent 55%),
-               var(--bg);
-    color:var(--text);
-    font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
-    line-height:1.6;
-  }
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.55;
+    -webkit-font-smoothing:antialiased}
+  ::selection{background:var(--green);color:#06130B}
   a{color:var(--teal);text-decoration:none}
-  a:hover{text-decoration:underline}
-  .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
-  header{
-    display:flex;align-items:center;gap:14px;padding:22px 0;
-  }
-  header .logo{width:46px;height:46px;flex:none}
-  header .name{font-size:22px;font-weight:700;letter-spacing:-.02em}
-  header nav{margin-left:auto;display:flex;gap:22px;font-size:15px}
-  header nav a{color:var(--muted)}
-  header nav a:hover{color:var(--text);text-decoration:none}
-  .hero{text-align:center;padding:54px 0 30px}
-  .hero .logo{width:96px;height:96px;margin:0 auto 22px;display:block;
-    filter:drop-shadow(0 14px 34px rgba(47,191,113,.35))}
-  .pill{display:inline-block;background:var(--card);border:1px solid var(--border);
-    color:var(--accent);border-radius:999px;padding:6px 16px;font-size:13px;
-    font-weight:700;letter-spacing:.12em;margin-bottom:20px}
-  h1{font-size:clamp(34px,6vw,58px);line-height:1.12;letter-spacing:-.03em;font-weight:800}
-  h1 .grad{background:linear-gradient(92deg,var(--teal),var(--accent));
-    -webkit-background-clip:text;background-clip:text;color:transparent}
-  .sub{color:var(--muted);font-size:clamp(16px,2.4vw,20px);max-width:680px;margin:18px auto 0}
-  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:32px}
-  .btn{display:inline-flex;align-items:center;gap:10px;padding:15px 28px;border-radius:14px;
-    font-size:17px;font-weight:700;transition:transform .15s ease, filter .15s ease}
-  .btn:hover{text-decoration:none;transform:translateY(-2px);filter:brightness(1.07)}
-  .btn-primary{background:linear-gradient(92deg,var(--teal),var(--accent));color:#fff;
-    box-shadow:0 12px 30px rgba(47,191,113,.30)}
-  .btn-ghost{background:var(--card-alt);color:var(--text);border:1px solid var(--border)}
-  .cta-note{color:var(--muted);font-size:14px;margin-top:14px}
-  .shot{margin:46px auto 0;max-width:960px}
-  .shot img{width:100%;height:auto;border-radius:var(--radius);border:1px solid var(--border);
-    box-shadow:0 30px 70px rgba(0,0,0,.55)}
-  section{padding:64px 0 8px}
-  .kicker{color:var(--teal);font-size:13px;font-weight:700;letter-spacing:.22em;text-align:center}
-  h2{font-size:clamp(26px,4vw,36px);letter-spacing:-.02em;text-align:center;margin:8px 0 14px}
-  .lead{color:var(--muted);text-align:center;max-width:640px;margin:0 auto 36px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
-  .card .ico{font-size:28px;margin-bottom:12px}
-  .card h3{font-size:18px;margin-bottom:8px}
-  .card p{color:var(--muted);font-size:15px}
-  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;counter-reset:step}
-  .step{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;position:relative}
-  .step::before{counter-increment:step;content:counter(step);
-    display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;
-    background:linear-gradient(135deg,var(--teal),var(--accent));color:#fff;font-weight:800;
-    font-size:18px;margin-bottom:14px}
-  .step h3{font-size:17px;margin-bottom:6px}
+  a:hover{text-decoration:underline;text-underline-offset:3px}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+  .mono{font-family:var(--mono)}
+  svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;
+    stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+  /* topo */
+  header{border-bottom:1px solid var(--line)}
+  .bar{display:flex;align-items:center;gap:12px;height:64px}
+  .bar .mark{width:30px;height:30px;border-radius:8px;background:var(--green);
+    display:grid;place-items:center;color:#fff}
+  .bar .mark svg{width:18px;height:18px;stroke:#fff}
+  .bar .name{font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:-.01em}
+  .bar .ver{font-family:var(--mono);font-size:12px;color:var(--faint)}
+  .bar nav{margin-left:auto;display:flex;align-items:center;gap:26px;font-size:14px}
+  .bar nav a{color:var(--muted)}
+  .bar nav a:hover{color:var(--text);text-decoration:none}
+  .bar .gh{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);
+    border-radius:8px;padding:7px 14px;color:var(--text)!important}
+  .bar .gh:hover{border-color:var(--faint)}
+  .bar .gh svg{width:16px;height:16px;fill:currentColor;stroke:none}
+  @media(max-width:760px){.bar nav a:not(.gh){display:none}}
+
+  /* hero */
+  .hero{display:grid;grid-template-columns:1.15fr .85fr;gap:56px;padding:76px 0 64px;align-items:start}
+  @media(max-width:920px){.hero{grid-template-columns:1fr;gap:40px;padding-top:48px}}
+  .tag{font-family:var(--mono);font-size:12.5px;letter-spacing:.14em;color:var(--teal);
+    text-transform:uppercase;display:flex;align-items:center;gap:10px}
+  .tag::before{content:"";width:26px;height:1px;background:var(--teal)}
+  h1{font-family:var(--display);font-size:clamp(42px,6.2vw,72px);line-height:1.02;
+    letter-spacing:-.03em;font-weight:700;margin:22px 0 24px}
+  h1 em{font-style:normal;color:var(--green)}
+  .lede{color:var(--muted);font-size:18px;max-width:540px}
+  .lede b{color:var(--text);font-weight:600}
+  .cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:34px}
+  .btn{display:inline-flex;align-items:center;gap:10px;padding:14px 24px;border-radius:10px;
+    font-weight:600;font-size:16px;border:1px solid transparent;transition:background .15s,border-color .15s}
+  .btn:hover{text-decoration:none}
+  .btn svg{width:18px;height:18px}
+  .btn-solid{background:var(--green);color:#06130B}
+  .btn-solid:hover{background:#3BD183}
+  .btn-line{border-color:var(--line2);color:var(--text)}
+  .btn-line:hover{border-color:var(--faint)}
+  .meta{font-family:var(--mono);font-size:12.5px;color:var(--faint);margin-top:18px}
+  .meta span+span::before{content:"·";margin:0 10px}
+
+  .device{border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
+  .device .cap{display:flex;justify-content:space-between;align-items:center;
+    padding:10px 14px;border-bottom:1px solid var(--line);
+    font-family:var(--mono);font-size:11.5px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase}
+  .device .cap i{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;margin-right:8px}
+  .device img{display:block;width:100%;height:auto}
+  .wave{border:1px solid var(--line);border-radius:14px;background:var(--panel);
+    margin-top:16px;padding:16px 18px 14px}
+  .wave .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .wave .lbl{font-family:var(--mono);font-size:11.5px;color:var(--faint);
+    letter-spacing:.08em;text-transform:uppercase}
+  .wave button{background:none;border:1px solid var(--line2);color:var(--text);
+    font-family:var(--mono);font-size:12px;border-radius:7px;padding:6px 12px;cursor:pointer}
+  .wave button:hover{border-color:var(--green);color:var(--green)}
+  #scope{display:block;width:100%;height:64px;margin-top:12px}
+
+  /* faixa de especificações */
+  .specs{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .specs .grid{display:grid;grid-template-columns:repeat(5,1fr)}
+  .spec{padding:22px 20px;border-left:1px solid var(--line)}
+  .spec:first-child{border-left:none;padding-left:0}
+  .spec b{font-family:var(--display);font-size:28px;font-weight:700;letter-spacing:-.02em;display:block}
+  .spec b small{font-size:15px;color:var(--muted);font-weight:500}
+  .spec span{font-family:var(--mono);font-size:11.5px;color:var(--faint);
+    letter-spacing:.08em;text-transform:uppercase}
+  @media(max-width:820px){.specs .grid{grid-template-columns:repeat(2,1fr)}
+    .spec{border-left:none;padding-left:0}}
+
+  section{padding:78px 0 6px}
+  .sec-head{display:flex;align-items:baseline;gap:18px;margin-bottom:14px}
+  .sec-head .no{font-family:var(--mono);font-size:13px;color:var(--green)}
+  h2{font-family:var(--display);font-size:clamp(28px,3.6vw,40px);letter-spacing:-.025em;font-weight:700}
+  .sec-sub{color:var(--muted);max-width:600px;margin-bottom:40px;font-size:16.5px}
+
+  /* recursos: lista, não cards */
+  .feat{border-top:1px solid var(--line)}
+  .feat li{list-style:none;display:grid;grid-template-columns:52px 300px 1fr;gap:22px;
+    padding:24px 4px;border-bottom:1px solid var(--line);align-items:start}
+  .feat .ic{color:var(--green);margin-top:2px}
+  .feat h3{font-family:var(--display);font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .feat p{color:var(--muted);font-size:15.5px;max-width:560px}
+  @media(max-width:820px){.feat li{grid-template-columns:40px 1fr}.feat p{grid-column:2}}
+
+  .shot-wide{margin-top:8px}
+  .shot-wide .cap b{color:var(--muted);font-weight:500}
+
+  /* passos */
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px solid var(--line);
+    border-radius:14px;overflow:hidden}
+  .step{padding:28px;background:var(--panel)}
+  .step+.step{border-left:1px solid var(--line)}
+  .step .no{font-family:var(--mono);font-size:13px;color:var(--green)}
+  .step h3{font-family:var(--display);font-size:19px;margin:14px 0 8px;font-weight:600}
   .step p{color:var(--muted);font-size:15px}
-  code{background:var(--card-alt);border:1px solid var(--border);border-radius:6px;
-    padding:1px 7px;font-family:Consolas,"SF Mono",monospace;font-size:.92em;color:var(--text)}
-  .split{display:grid;grid-template-columns:1.25fr .75fr;gap:28px;align-items:center}
-  @media(max-width:820px){.split{grid-template-columns:1fr}header nav{display:none}}
-  .split img{width:100%;height:auto;border-radius:var(--radius);border:1px solid var(--border)}
-  .tech li{list-style:none;padding:14px 0;border-bottom:1px solid var(--border);color:var(--muted)}
-  .tech li:last-child{border-bottom:none}
-  .tech b{color:var(--text)}
-  details{background:var(--card);border:1px solid var(--border);border-radius:14px;
-    padding:16px 20px;margin-bottom:12px}
-  summary{cursor:pointer;font-weight:600}
-  details p{color:var(--muted);margin-top:10px;font-size:15px}
-  .final{text-align:center;padding:70px 0 30px}
-  footer{border-top:1px solid var(--border);margin-top:60px;padding:28px 0 40px;
-    color:var(--muted);font-size:14px;text-align:center}
-  .level{display:flex;gap:4px;justify-content:center;margin:26px auto 0;max-width:520px;height:34px}
-  .level span{flex:1;border-radius:4px;background:var(--card-alt);animation:pulse 1.6s ease-in-out infinite}
-  @keyframes pulse{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+  code{font-family:var(--mono);font-size:.9em;background:var(--panel2);
+    border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--text)}
+  @media(max-width:820px){.steps{grid-template-columns:1fr}.step+.step{border-left:none;border-top:1px solid var(--line)}}
+
+  /* tabela técnica */
+  .table{border-top:1px solid var(--line)}
+  .table .row{display:grid;grid-template-columns:280px 1fr;gap:26px;
+    padding:20px 4px;border-bottom:1px solid var(--line)}
+  .table .k{font-family:var(--mono);font-size:13px;color:var(--teal);
+    letter-spacing:.06em;text-transform:uppercase;padding-top:2px}
+  .table .v{color:var(--muted);font-size:15.5px;max-width:700px}
+  .table .v b{color:var(--text);font-weight:600}
+  @media(max-width:820px){.table .row{grid-template-columns:1fr;gap:6px}}
+
+  details{border-bottom:1px solid var(--line)}
+  details:first-of-type{border-top:1px solid var(--line)}
+  summary{cursor:pointer;padding:20px 4px;font-family:var(--display);font-size:17px;
+    font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center}
+  summary::-webkit-details-marker{display:none}
+  summary .ic{color:var(--faint);transition:transform .2s}
+  details[open ] summary .ic{transform:rotate(45deg)}
+  details p{color:var(--muted);padding:0 4px 22px;max-width:720px;font-size:15.5px}
+
+  .final{margin:84px 0 0;border:1px solid var(--line);border-radius:14px;
+    background:var(--panel);padding:48px;display:grid;grid-template-columns:1fr auto;
+    gap:32px;align-items:center}
+  .final h2{margin-bottom:10px}
+  .final p{color:var(--muted);max-width:520px}
+  @media(max-width:820px){.final{grid-template-columns:1fr;padding:32px 24px}}
+
+  footer{border-top:1px solid var(--line);margin-top:78px;padding:30px 0 44px}
+  footer .row{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;
+    font-family:var(--mono);font-size:12.5px;color:var(--faint)}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2DD4BF"/><stop offset="1" stop-color="#2FBF71"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#g1)"/><rect x="26" y="10" width="12" height="24" rx="6" fill="white"/><path d="M18 28a14 14 0 0 0 28 0" fill="none" stroke="white" stroke-width="4" stroke-linecap="round"/><path d="M32 42v8M22 50h20" stroke="white" stroke-width="4" stroke-linecap="round"/></svg>
+
+<header>
+  <div class="wrap bar">
+    <span class="mark"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg></span>
     <span class="name">CelularMic</span>
+    <span class="ver">v1.1.0</span>
     <nav>
       <a href="#recursos">Recursos</a>
       <a href="#como-usar">Como usar</a>
       <a href="#tecnologia">Tecnologia</a>
-      <a href="https://github.com/gadevsbr/CelularMic">GitHub</a>
+      <a href="#perguntas">Perguntas</a>
+      <a class="gh" href="https://github.com/gadevsbr/CelularMic">
+        <svg viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
     </nav>
-  </header>
+  </div>
+</header>
 
+<div class="wrap">
   <div class="hero">
-    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2DD4BF"/><stop offset="1" stop-color="#2FBF71"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#g2)"/><rect x="26" y="10" width="12" height="24" rx="6" fill="white"/><path d="M18 28a14 14 0 0 0 28 0" fill="none" stroke="white" stroke-width="4" stroke-linecap="round"/><path d="M32 42v8M22 50h20" stroke="white" stroke-width="4" stroke-linecap="round"/></svg>
-    <div class="pill">● OPEN SOURCE · MIT · V1.1.0</div>
-    <h1>Seu celular é o<br><span class="grad">microfone do PC.</span><br>Sem limites.</h1>
-    <p class="sub">Sem conta, sem assinatura, sem limite de tempo, sem anúncio.
-      O áudio anda só na sua rede local — nada vai para a internet.</p>
-    <div class="level" aria-hidden="true"></div>
-    <div class="cta">
-      <a class="btn btn-primary" href="https://github.com/gadevsbr/CelularMic/releases/download/v1.1.0/CelularMic-Setup.exe">⬇ Baixar o instalador grátis</a>
-      <a class="btn btn-ghost" href="https://github.com/gadevsbr/CelularMic">Ver o código no GitHub</a>
+    <div>
+      <p class="tag">Open source · MIT · Windows + Android</p>
+      <h1>O microfone<br>que você já tem<br><em>no bolso.</em></h1>
+      <p class="lede">Meu fone ficou sem microfone. As alternativas eram pagas, tinham
+        limite de tempo ou pediam conta — então eu fiz a minha. O CelularMic usa o
+        microfone do celular como microfone do Windows, <b>sem conta, sem assinatura
+        e sem limite</b>. O áudio anda só na sua rede local.</p>
+      <div class="cta">
+        <a class="btn btn-solid" href="https://github.com/gadevsbr/CelularMic/releases/download/v1.1.0/CelularMic-Setup.exe">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+          Baixar o instalador
+        </a>
+        <a class="btn btn-line" href="https://github.com/gadevsbr/CelularMic/releases/tag/v1.1.0">
+          Notas da versão
+          <svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+        </a>
+      </div>
+      <p class="meta"><span>grátis</span><span>instalador de um clique</span><span>Android 8+</span><span>iPhone pelo navegador</span></p>
     </div>
-    <p class="cta-note">Windows + Android 8 ou mais novo · iPhone funciona pelo navegador · 1,3 MB</p>
-    <div class="shot">
-      <img src="https://github.com/gadevsbr/CelularMic/releases/download/v1.0.0/preview-pc.png"
-           alt="Janela do CelularMic no PC: código de pareamento, QR code, medidor de nível e estatísticas">
+    <div>
+      <div class="device">
+        <div class="cap"><span><i></i>App Android — transmitindo</span><span>51 KB</span></div>
+        <img src="https://github.com/gadevsbr/CelularMic/releases/download/v1.0.0/preview-app.png"
+             alt="App CelularMic no Android: botão de microfone, medidor de nível e controles">
+      </div>
+      <div class="wave">
+        <div class="row">
+          <span class="lbl">Nível de entrada</span>
+          <button id="micBtn" type="button">testar meu microfone aqui</button>
+        </div>
+        <canvas id="scope" width="900" height="128"></canvas>
+      </div>
     </div>
   </div>
+</div>
 
+<div class="specs"><div class="wrap"><div class="grid">
+  <div class="spec"><b>51 <small>KB</small></b><span>tamanho do app</span></div>
+  <div class="spec"><b>10 <small>ms</small></b><span>quadros de áudio UDP</span></div>
+  <div class="spec"><b>48 <small>kHz</small></b><span>PCM mono, sem compressão</span></div>
+  <div class="spec"><b>0</b><span>contas, anúncios, telemetria</span></div>
+  <div class="spec"><b>MIT</b><span>código aberto no GitHub</span></div>
+</div></div></div>
+
+<div class="wrap">
   <section id="recursos">
-    <p class="kicker">RECURSOS</p>
-    <h2>Tudo que um microfone precisa</h2>
-    <p class="lead">Feito para Discord, OBS, jogos e gravação — com controles dos dois lados.</p>
-    <div class="grid">
-      <div class="card"><div class="ico">📱</div><h3>Tela apagada</h3>
-        <p>O app Android transmite com a tela desligada, em serviço de primeiro plano com notificação e botão de parar.</p></div>
-      <div class="card"><div class="ico">🔎</div><h3>Acha o PC sozinho</h3>
-        <p>Descoberta automática na rede e pareamento por código de 6 dígitos. Sem digitar IP, sem conta.</p></div>
-      <div class="card"><div class="ico">🎤</div><h3>Push-to-talk e mute</h3>
-        <p>Silencie no celular ou no PC, segure para falar, volume do mic até 200%.</p></div>
-      <div class="card"><div class="ico">🎚️</div><h3>Áudio tratado</h3>
-        <p>Porta de ruído, modo voz com cancelamento de eco, passa-alta de 80 Hz e limiter suave no PC.</p></div>
-      <div class="card"><div class="ico">📊</div><h3>Você vê o que acontece</h3>
-        <p>Medidor de nível segmentado, buffer, pacotes perdidos e tempo de rede — nos dois lados.</p></div>
-      <div class="card"><div class="ico">🌐</div><h3>Sem instalar nada</h3>
-        <p>Aponte a câmera para o QR code e use pelo navegador do celular. Funciona até no iPhone.</p></div>
+    <div class="sec-head"><span class="no">01</span><h2>Feito para usar todo dia</h2></div>
+    <p class="sec-sub">Discord, OBS, jogo, aula, gravação. Controles dos dois lados,
+      sem depender de servidor de ninguém.</p>
+    <ul class="feat">
+      <li>
+        <svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+        <h3>Tela apagada</h3>
+        <p>O app Android roda em serviço de primeiro plano, com notificação e botão de
+          parar. Conectou, pode apagar a tela e esquecer o celular no bolso.</p>
+      </li>
+      <li>
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/></svg>
+        <h3>Acha o PC sozinho</h3>
+        <p>Descoberta automática na rede e pareamento por código de 6 dígitos que muda
+          a cada abertura. Sem digitar IP, sem login, sem nuvem no meio.</p>
+      </li>
+      <li>
+        <svg class="ic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/><path d="m4 4 16 16"/></svg>
+        <h3>Push-to-talk e mute</h3>
+        <p>Segure para falar, silencie no celular ou no PC, volume do microfone até
+          200% nos dois lados.</p>
+      </li>
+      <li>
+        <svg class="ic" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></svg>
+        <h3>Áudio tratado</h3>
+        <p>Porta de ruído, modo voz com cancelamento de eco, modo limpo para gravar,
+          passa-alta de 80 Hz contra vento e batida na mesa, limiter suave no PC.</p>
+      </li>
+      <li>
+        <svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12L16 12h5"/></svg>
+        <h3>Você vê o que acontece</h3>
+        <p>Medidor de nível segmentado, buffer, pacotes perdidos e tempo de rede —
+          no celular e na janela do PC. Nada de caixa-preta.</p>
+      </li>
+      <li>
+        <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M21 21v.01M18 18h.01"/></svg>
+        <h3>Sem instalar nada</h3>
+        <p>Aponte a câmera para o QR code da janela do PC e transmita pelo navegador
+          do celular. É assim que o iPhone entra também.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="device shot-wide">
+      <div class="cap"><span><i></i>Janela do PC — código, QR e estatísticas</span><b>Go puro, sem Electron</b></div>
+      <img src="https://github.com/gadevsbr/CelularMic/releases/download/v1.0.0/preview-pc.png"
+           alt="Janela do CelularMic no Windows com código de pareamento, QR code, medidor e estatísticas">
     </div>
   </section>
 
   <section id="como-usar">
-    <p class="kicker">COMO USAR</p>
-    <h2>Conectado em menos de um minuto</h2>
-    <p class="lead">Uma instalação única do driver de microfone virtual e depois é só abrir e falar.</p>
+    <div class="sec-head"><span class="no">02</span><h2>Um minuto até falar</h2></div>
+    <p class="sec-sub">A única instalação de verdade é a primeira: o driver do
+      microfone virtual. Depois é abrir e conectar.</p>
     <div class="steps">
-      <div class="step"><h3>Instale uma vez</h3>
-        <p>Rode o <code>CelularMic-Setup.exe</code>: ele instala o programa, o driver VB-CABLE e os atalhos com ícone. Reinicie se ele pedir. No celular, instale o <code>CelularMic.apk</code>.</p></div>
-      <div class="step"><h3>Abra e pareie</h3>
-        <p>Abra o CelularMic no PC. No app, toque em <b>Procurar PC na rede</b> e digite o código de 6 dígitos da janela.</p></div>
-      <div class="step"><h3>Escolha o microfone</h3>
-        <p>No Discord, OBS ou jogo, selecione <code>CABLE Output</code>. Pode apagar a tela do celular. 🎉</p></div>
+      <div class="step">
+        <span class="no">passo 1</span>
+        <h3>Rode o instalador</h3>
+        <p>O <code>CelularMic-Setup.exe</code> copia o programa, baixa e instala o
+          driver VB-CABLE silencioso do site oficial e cria os atalhos com ícone.
+          Reinicie se ele pedir. No celular, instale o <code>CelularMic.apk</code>.</p>
+      </div>
+      <div class="step">
+        <span class="no">passo 2</span>
+        <h3>Pareie com o código</h3>
+        <p>Abra o CelularMic no PC. No app, toque em <b>Procurar PC na rede</b> e
+          digite o código de 6 dígitos da janela.</p>
+      </div>
+      <div class="step">
+        <span class="no">passo 3</span>
+        <h3>Escolha o microfone</h3>
+        <p>No Discord, OBS ou jogo, selecione <code>CABLE Output</code> como
+          microfone. Pronto — pode apagar a tela do celular.</p>
+      </div>
     </div>
   </section>
 
   <section id="tecnologia">
-    <p class="kicker">TECNOLOGIA</p>
-    <h2>Leve por dentro também</h2>
-    <p class="lead">Nada de Electron, nada de framework pesado. Só o necessário, bem feito.</p>
-    <div class="split">
-      <ul class="tech">
-        <li><b>PC em Go puro, sem cgo.</b> Janela nativa Win32 + GDI desenhada à mão via syscall; servidor WebSocket RFC 6455 implementado na mão.</li>
-        <li><b>Android em Java puro, sem AndroidX.</b> Build com javac + d8 + aapt2 + apksigner. APK final de <b>51 KB</b>.</li>
-        <li><b>Protocolo próprio e documentado:</b> descoberta por broadcast UDP, sessão aleatória, áudio PCM 48 kHz em quadros de 10 ms, jitter buffer adaptativo.</li>
-        <li><b>CI de verdade:</b> testes e build dos dois lados a cada push; tags publicam a release automaticamente.</li>
-        <li><b>Privacidade:</b> tudo na rede local. Nenhum servidor, nenhuma conta, nenhuma telemetria.</li>
-      </ul>
-      <img src="https://github.com/gadevsbr/CelularMic/releases/download/v1.0.0/preview-app.png"
-           alt="App CelularMic no Android transmitindo, com medidor de nível e controles">
+    <div class="sec-head"><span class="no">03</span><h2>Leve por dentro também</h2></div>
+    <p class="sec-sub">Nada de framework pesado dos dois lados. Cada parte foi
+      escrita para ser pequena, auditável e fácil de compilar.</p>
+    <div class="table">
+      <div class="row"><span class="k">PC · Go</span>
+        <p class="v"><b>Go puro, sem cgo.</b> Janela nativa Win32 + GDI desenhada à mão
+          via syscall — nada de Electron ou WebView. O servidor WebSocket do modo
+          navegador é RFC 6455 implementado na mão.</p></div>
+      <div class="row"><span class="k">Android · Java</span>
+        <p class="v"><b>Java puro, sem AndroidX e sem Gradle.</b> O build é
+          <code>javac + d8 + aapt2 + apksigner</code> num script. Resultado: APK de
+          51 KB que roda do Android 8 para cima.</p></div>
+      <div class="row"><span class="k">Protocolo</span>
+        <p class="v">Descoberta por broadcast UDP, sessão aleatória por pareamento,
+          áudio PCM 48 kHz em quadros de 10 ms e jitter buffer adaptativo no PC.
+          A especificação completa está em
+          <a href="https://github.com/gadevsbr/CelularMic/blob/main/docs/PROTOCOLO.md">docs/PROTOCOLO.md</a>.</p></div>
+      <div class="row"><span class="k">Microfone virtual</span>
+        <p class="v">O Windows só aceita microfone virtual via driver, então o
+          CelularMic injeta o áudio no <b>VB-CABLE</b> (gratuito, da VB-Audio).
+          O instalador baixa do site oficial — nenhum driver caseiro, nenhuma
+          assinatura duvidosa.</p></div>
+      <div class="row"><span class="k">CI · Releases</span>
+        <p class="v">GitHub Actions roda os testes e compila programa, app e
+          instalador a cada push. Tags de versão publicam a release sozinhas,
+          com todos os arquivos anexados.</p></div>
+      <div class="row"><span class="k">Privacidade</span>
+        <p class="v">Celular e PC conversam direto na rede local. <b>Nenhum servidor,
+          nenhuma conta, nenhuma telemetria</b> — e o código está aberto para
+          conferir.</p></div>
     </div>
   </section>
 
-  <section>
-    <p class="kicker">PERGUNTAS</p>
-    <h2>Antes de baixar</h2>
-    <p class="lead">Os limites, ditos com honestidade.</p>
-    <details><summary>Qual é o atraso?</summary>
-      <p>Tipicamente 60–120 ms no Wi-Fi pelo app; pelo navegador, um pouco mais. Ótimo para Discord, jogo e gravação — não é monitoramento ao vivo. Cabo USB com ancoragem ligada baixa o atraso.</p></details>
-    <details><summary>Por que precisa do VB-CABLE?</summary>
-      <p>O Windows só aceita microfone virtual via driver. O VB-CABLE é gratuito (donationware da VB-Audio) e cria o <code>CABLE Output</code> que os programas enxergam. O instalador baixa do site oficial.</p></details>
-    <details><summary>Funciona no iPhone?</summary>
-      <p>Sim, pelo navegador: aponte a câmera para o QR code da janela do PC. A diferença é que a tela precisa ficar aberta; o app nativo (tela apagada) é Android.</p></details>
-    <details><summary>Meu áudio vai para algum servidor?</summary>
-      <p>Não. Celular e PC conversam direto na sua rede local, com código de pareamento novo a cada abertura do programa.</p></details>
+  <section id="perguntas">
+    <div class="sec-head"><span class="no">04</span><h2>Os limites, sem letra miúda</h2></div>
+    <p class="sec-sub">O que ele não faz, dito antes de baixar.</p>
+    <details>
+      <summary>Qual é o atraso?<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></summary>
+      <p>Tipicamente 60–120 ms no Wi-Fi pelo app; pelo navegador, um pouco mais.
+        Ótimo para Discord, jogo e gravação — não é monitoramento ao vivo de palco.
+        Ancoragem USB ligada baixa o atraso.</p>
+    </details>
+    <details>
+      <summary>Por que precisa do VB-CABLE?<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></summary>
+      <p>Porque o Windows só enxerga microfone virtual através de um driver.
+        O VB-CABLE é gratuito (donationware da VB-Audio) e cria o
+        <code>CABLE Output</code> que os programas selecionam. O instalador
+        baixa do site oficial e instala silencioso; você só aceita o pedido
+        de administrador.</p>
+    </details>
+    <details>
+      <summary>Funciona no iPhone?<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></summary>
+      <p>Sim, pelo navegador: aponte a câmera para o QR code da janela do PC.
+        A diferença é que a tela precisa ficar aberta — o app nativo com tela
+        apagada é Android.</p>
+    </details>
+    <details>
+      <summary>Meu áudio vai para algum servidor?<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></summary>
+      <p>Não. Celular e PC trocam pacotes direto na sua rede, com código de
+        pareamento novo a cada abertura do programa. Sem internet, continua
+        funcionando.</p>
+    </details>
+    <details>
+      <summary>O Windows avisou que é desconhecido. E aí?<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></summary>
+      <p>É o SmartScreen: o programa não tem assinatura paga de editor. Clique em
+        <b>Mais informações → Executar assim mesmo</b>. Se preferir, compile você
+        mesmo a partir do código — as instruções estão no README.</p>
+    </details>
   </section>
 
   <div class="final">
-    <h2>Pronto para falar?</h2>
-    <p class="lead">Baixe o pacote, instale uma vez e transforme o celular no microfone do PC.</p>
-    <div class="cta">
-      <a class="btn btn-primary" href="https://github.com/gadevsbr/CelularMic/releases/download/v1.1.0/CelularMic-Setup.exe">⬇ Baixar o CelularMic v1.1.0</a>
-      <a class="btn btn-ghost" href="https://github.com/gadevsbr/CelularMic/releases/tag/v1.1.0">Notas da versão</a>
+    <div>
+      <h2>Baixa, instala, fala.</h2>
+      <p>Um instalador de um clique no PC, um app de 51 KB no celular.
+        Se testar, me conta como foi o atraso no seu aparelho — issues e
+        pull requests são bem-vindos.</p>
     </div>
+    <a class="btn btn-solid" href="https://github.com/gadevsbr/CelularMic/releases/download/v1.1.0/CelularMic-Setup.exe">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+      CelularMic-Setup.exe
+    </a>
   </div>
-
-  <footer>
-    CelularMic © 2026 Mateus Braga (GaDevs) · Licença MIT ·
-    <a href="https://github.com/gadevsbr/CelularMic">github.com/gadevsbr/CelularMic</a><br>
-    VB-CABLE é um produto da VB-Audio Software, distribuído pelos seus próprios termos.
-  </footer>
 </div>
+
+<footer>
+  <div class="wrap row">
+    <span>CelularMic © 2026 Mateus Braga (GaDevs) · MIT</span>
+    <span><a href="https://github.com/gadevsbr/CelularMic">github.com/gadevsbr/CelularMic</a></span>
+    <span>VB-CABLE é produto da VB-Audio Software</span>
+  </div>
+</footer>
+
 <script>
-  // Medidor decorativo da hero, nas cores do app.
-  var level = document.querySelector('.level');
-  for (var i = 0; i < 36; i++) {
-    var bar = document.createElement('span');
-    var frac = i / 36;
-    if (frac < 0.62) bar.style.background = frac > 0.52 ? '#F5A524' : '#2FBF71';
-    bar.style.animationDelay = (i * 0.045) + 's';
-    level.appendChild(bar);
+  // Osciloscópio decorativo; o botão liga o microfone real do navegador.
+  var canvas = document.getElementById('scope');
+  var ctx = canvas.getContext('2d');
+  var analyser = null, live = false, t = 0;
+  var buf = new Uint8Array(256);
+
+  function level(i, n) {
+    if (live && analyser) {
+      analyser.getByteTimeDomainData(buf);
+      var v = Math.abs(buf[Math.floor(i / n * buf.length)] - 128) / 128;
+      return Math.min(1, v * 2.4 + 0.03);
+    }
+    var x = i / n;
+    var env = Math.sin(x * Math.PI);
+    return 0.08 + env * (0.34 + 0.30 * Math.sin(t * 2.1 + x * 9) *
+      Math.sin(t * 0.7 + x * 23)) + Math.random() * 0.05;
   }
+
+  function draw() {
+    t += 0.016;
+    var W = canvas.width, H = canvas.height, n = 56, gap = 5;
+    var bw = (W - gap * (n - 1)) / n;
+    ctx.clearRect(0, 0, W, H);
+    for (var i = 0; i < n; i++) {
+      var v = Math.max(0.04, Math.min(1, level(i, n)));
+      var h = v * H;
+      ctx.fillStyle = v > 0.82 ? '#E5484D' : v > 0.62 ? '#F5A524' :
+        (i / n < 0.5 ? '#2DD4BF' : '#2FBF71');
+      var x = i * (bw + gap), y = (H - h) / 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, bw, h, 3);
+      ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+
+  document.getElementById('micBtn').addEventListener('click', function () {
+    var btn = this;
+    if (live) { location.reload(); return; }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var ac = new (window.AudioContext || window.webkitAudioContext)();
+      analyser = ac.createAnalyser();
+      analyser.fftSize = 512;
+      ac.createMediaStreamSource(stream).connect(analyser);
+      live = true;
+      btn.textContent = 'ouvindo você — clique para parar';
+    }).catch(function () {
+      btn.textContent = 'microfone não autorizado';
+    });
+  });
 </script>
 </body>
 </html>
