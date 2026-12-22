@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Testes do PC
+        working-directory: pc
+        run: |
+          go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+          go test ./...
+
+      - name: Ícones (app, exe e previews)
+        run: |
+          pip install --quiet pillow
+          python3 android/make-icon.py android
+          python3 docs/make-previews.py
+          base64 -d pc/icon.ico.b64 > pc/icon.ico
+          cd pc && go run github.com/akavel/rsrc@v0.10.2 -ico icon.ico -o rsrc_windows_amd64.syso
+
+      - name: Compilar CelularMic.exe (Windows)
+        working-directory: pc
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../CelularMic.exe .
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Instalar plataforma Android 34
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Compilar CelularMic.apk
+        env:
+          ANDROID_SDK: ${{ env.ANDROID_HOME }}
+          OUT: ${{ github.workspace }}/CelularMic.apk
+        run: ./android/build-apk.sh
+
+      - name: Empacotar zip
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then ZIP="CelularMic-$GITHUB_REF_NAME.zip"; else ZIP="CelularMic.zip"; fi
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+          mkdir -p pacote/CelularMic
+          cp CelularMic.exe CelularMic.apk Instalar-CelularMic.bat README.md pacote/CelularMic/
+          cd pacote && zip -r "../$ZIP" CelularMic
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CelularMic
+          path: |
+            CelularMic.exe
+            CelularMic.apk
+            ${{ env.ZIP }}
+            preview-pc.png
+            preview-app.png
+
+      - name: Publicar release (só em tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ZIP" CelularMic.exe CelularMic.apk preview-pc.png preview-app.png --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "$ZIP" CelularMic.exe CelularMic.apk preview-pc.png preview-app.png \
+              --title "CelularMic $GITHUB_REF_NAME" \
+              --notes "Celular como microfone do PC, sem limites. Baixe o $ZIP, rode o Instalar-CelularMic.bat no PC, instale o CelularMic.apk no celular e conecte com o código da janela do PC. Passo a passo completo no README."
+          fi
