@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0 — 2026-12-22
+
+- **CelularMic-Setup.exe**: instalador de um clique na mesma identidade
+  visual — copia o programa, baixa e instala o driver VB-CABLE
+  silencioso do site oficial, cria atalhos com ícone na área de
+  trabalho e no menu Iniciar, registra desinstalador e oferece
+  reiniciar/abrir ao terminar.
+- **Página do projeto** no GitHub Pages:
+  https://gadevsbr.github.io/CelularMic/
+
 ## v1.0.0 — 2026-12-22
 
 Primeira versão pública.

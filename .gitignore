@@ -22,3 +22,7 @@ key.pem
 android/res/
 preview-*.png
 pc/icon.ico
+
+# Payload embutido no instalador (gerado no CI)
+installer/payload/
+installer/icon.ico

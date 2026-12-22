@@ -50,16 +50,18 @@ Dois jeitos de conectar:
 
 ## Download e instalação
 
-Baixe o **`CelularMic-v1.0.0.zip`** na página de
-[**Releases**](https://github.com/gadevsbr/CelularMic/releases) — vem com
-exe, APK e instalador.
+Baixe o **`CelularMic-Setup.exe`** na página de
+[**Releases**](https://github.com/gadevsbr/CelularMic/releases)
+(ou o zip, se preferir os arquivos soltos).
 
 **No PC (uma vez)**
-1. Extraia o zip e rode **`Instalar-CelularMic.bat`**.
-   Ele baixa o [VB-CABLE](https://vb-audio.com/Cable/) (driver gratuito da
-   VB-Audio que cria o microfone virtual), abre o instalador dele
-   (administrador → **Install Driver**) e cria um atalho na área de trabalho.
-2. **Reinicie o PC** — o driver só vale depois do reinício.
+1. Rode o **`CelularMic-Setup.exe`** e clique em **Instalar agora**.
+   Ele copia o programa, baixa e instala o
+   [VB-CABLE](https://vb-audio.com/Cable/) (driver gratuito da VB-Audio
+   que cria o microfone virtual, silencioso, aceitando o pedido de
+   administrador) e cria atalhos com ícone na área de trabalho e no
+   menu Iniciar.
+2. **Reinicie o PC** se ele pedir — o driver só vale depois do reinício.
 3. Se o SmartScreen avisar (exe sem assinatura paga):
    **Mais informações → Executar assim mesmo**.
 
@@ -125,7 +127,8 @@ android/                App Android (Java puro, sem AndroidX/Gradle)
   src/.../MicService.java     captura + transmissão (tela apagada)
   build-apk.sh          javac + d8 + aapt2 + apksigner
   make-icon.py          gera o ícone (Pillow)
-Instalar-CelularMic.bat instalador do VB-CABLE + atalho
+installer/              CelularMic-Setup.exe (driver + atalhos com ícone)
+Instalar-CelularMic.bat alternativa manual ao instalador
 docs/PROTOCOLO.md       especificação do protocolo de rede
 ```
 
@@ -144,8 +147,8 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
 ./android/build-apk.sh   # gera CelularMic.apk na raiz
 ```
 
-O CI compila os dois e roda os testes a cada push; tags `v*` publicam
-uma Release com zip, exe e APK.
+O CI compila os três e roda os testes a cada push; tags `v*` publicam
+uma Release com instalador, zip, exe e APK.
 
 ## Problemas comuns
 
