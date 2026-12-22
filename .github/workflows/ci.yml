@@ -57,6 +57,8 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/celularmic.keystore"
+            wc -c "$RUNNER_TEMP/celularmic.keystore"
+            sha256sum "$RUNNER_TEMP/celularmic.keystore"
             export KEYSTORE="$RUNNER_TEMP/celularmic.keystore"
             export KEY_ALIAS=celularmic
             export KEY_PASS="$KEYSTORE_PASS"
