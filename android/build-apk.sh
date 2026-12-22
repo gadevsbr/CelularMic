@@ -4,13 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-JAVA_HOME="${JAVA_HOME:-$HOME/workspace/.tools/jdk17}"
-SDK="${ANDROID_SDK:-$HOME/workspace/.tools/android-sdk}"
+JAVA_HOME="${JAVA_HOME:-}"
+SDK="${ANDROID_SDK:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 BT="$SDK/build-tools/34.0.0"
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
-KEYSTORE="${KEYSTORE:-$HOME/workspace/.tools/celularmic-debug.keystore}"
+KEYSTORE="${KEYSTORE:-$HOME/.celularmic-debug.keystore}"
 OUT="${OUT:-../CelularMic.apk}"
-export JAVA_HOME PATH="$JAVA_HOME/bin:$PATH"
+if [ -n "$JAVA_HOME" ]; then export JAVA_HOME PATH="$JAVA_HOME/bin:$PATH"; fi
 
 rm -rf build && mkdir -p build/classes build/dex
 # Ícone do app (gerado, não versionado como binário)
@@ -33,6 +33,7 @@ fi
 "$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 
 if [ ! -f "$KEYSTORE" ]; then
+  mkdir -p "$(dirname "$KEYSTORE")"
   keytool -genkeypair -keystore "$KEYSTORE" -alias celularmic \
     -keyalg RSA -keysize 2048 -validity 10000 \
     -storepass celularmic -keypass celularmic \
