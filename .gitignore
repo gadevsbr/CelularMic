@@ -1,0 +1,24 @@
+# Binários gerados (vão para a Release, não para o repo)
+*.exe
+*.apk
+*.zip
+*.wav
+
+# Build Android
+android/build/
+*.keystore
+*.jks
+
+# Certificado/chave local do modo navegador
+cert.pem
+key.pem
+
+# Diversos
+.DS_Store
+*.log
+
+# Gerados no build/CI
+*.syso
+android/res/
+preview-*.png
+pc/icon.ico

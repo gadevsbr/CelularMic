@@ -1,0 +1,173 @@
+package main
+
+import (
+	"encoding/binary"
+	"fmt"
+	"math"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakePacketConn struct{ writes [][]byte }
+
+func (f *fakePacketConn) ReadFrom(p []byte) (int, net.Addr, error) {
+	return 0, nil, fmt.Errorf("sem leitura")
+}
+func (f *fakePacketConn) WriteTo(p []byte, addr net.Addr) (int, error) {
+	cp := make([]byte, len(p))
+	copy(cp, p)
+	f.writes = append(f.writes, cp)
+	return len(p), nil
+}
+func (f *fakePacketConn) Close() error                       { return nil }
+func (f *fakePacketConn) LocalAddr() net.Addr                { return &net.UDPAddr{} }
+func (f *fakePacketConn) SetDeadline(t time.Time) error      { return nil }
+func (f *fakePacketConn) SetReadDeadline(t time.Time) error  { return nil }
+func (f *fakePacketConn) SetWriteDeadline(t time.Time) error { return nil }
+
+// Fluxo completo do app Android simulado sem rede: código errado,
+// pareamento, áudio com perda, ping/pong e bye.
+func TestFluxoAppUDP(t *testing.T) {
+	s := &server{token: "123456", ring: &ring{}, dsp: newDSP(true)}
+	conn := &fakePacketConn{}
+	addr := &net.UDPAddr{IP: net.ParseIP("192.168.0.50"), Port: 50000}
+
+	s.handleUDPPacket(conn, addr, []byte("HELLO 000000 Teste"))
+	if string(conn.writes[0]) != "ERRO codigo" {
+		t.Fatalf("código errado devia recusar, veio %q", conn.writes[0])
+	}
+
+	s.handleUDPPacket(conn, addr, []byte("HELLO 123456 Galaxy Teste"))
+	reply := string(conn.writes[1])
+	if !strings.HasPrefix(reply, "OK ") {
+		t.Fatalf("pareamento falhou: %q", reply)
+	}
+	var session uint32
+	fmt.Sscanf(reply, "OK %d", &session)
+	if session == 0 || s.source != "app" {
+		t.Fatalf("sessão/fonte erradas: %d %q", session, s.source)
+	}
+
+	frame := pcm(make([]int16, 480)...)
+	for seq := uint32(0); seq < 100; seq++ {
+		if seq == 50 || seq == 51 {
+			continue // perda simulada
+		}
+		packet := make([]byte, 16+len(frame))
+		packet[0], packet[1], packet[2] = 'C', 'M', 2
+		binary.BigEndian.PutUint32(packet[4:8], session)
+		binary.BigEndian.PutUint32(packet[8:12], seq)
+		copy(packet[16:], frame)
+		s.handleUDPPacket(conn, addr, packet)
+	}
+	if s.packets.Load() != 98 || s.lost.Load() != 2 {
+		t.Fatalf("pacotes=%d perdidos=%d, esperado 98/2", s.packets.Load(), s.lost.Load())
+	}
+
+	// Sessão errada não entra.
+	packet := make([]byte, 16+len(frame))
+	packet[0], packet[1], packet[2] = 'C', 'M', 2
+	binary.BigEndian.PutUint32(packet[4:8], session+999)
+	copy(packet[16:], frame)
+	s.handleUDPPacket(conn, addr, packet)
+	if s.packets.Load() != 98 {
+		t.Fatal("pacote de outra sessão foi aceito")
+	}
+
+	s.handleUDPPacket(conn, addr, []byte(fmt.Sprintf("PING %d 4242", session)))
+	if string(conn.writes[len(conn.writes)-1]) != "PONG 4242" {
+		t.Fatalf("pong errado: %q", conn.writes[len(conn.writes)-1])
+	}
+
+	s.handleUDPPacket(conn, addr, []byte(fmt.Sprintf("BYE %d", session)))
+	if s.udpSession.Load() != 0 || s.clientIP != "" {
+		t.Fatal("bye não limpou a sessão")
+	}
+}
+
+func pcm(samples ...int16) []byte {
+	b := make([]byte, len(samples)*2)
+	for i, v := range samples {
+		binary.LittleEndian.PutUint16(b[i*2:], uint16(v))
+	}
+	return b
+}
+
+func TestPassaAltaRemoveDC(t *testing.T) {
+	d := newDSP(true)
+	// Sinal constante (DC) tem que sumir depois de um tempo.
+	var last []byte
+	for i := 0; i < 50; i++ {
+		samples := make([]int16, chunkSamples)
+		for j := range samples {
+			samples[j] = 10000
+		}
+		last = d.process(pcm(samples...))
+	}
+	v := int16(binary.LittleEndian.Uint16(last[len(last)-2:]))
+	if math.Abs(float64(v)) > 200 {
+		t.Fatalf("DC não foi removido: último valor %d", v)
+	}
+}
+
+func TestLimiterNaoEstoura(t *testing.T) {
+	d := newDSP(true)
+	samples := make([]int16, chunkSamples)
+	for i := range samples {
+		if i%2 == 0 {
+			samples[i] = 32767
+		} else {
+			samples[i] = -32768
+		}
+	}
+	out := d.process(pcm(samples...))
+	for i := 0; i < len(out); i += 2 {
+		v := int16(binary.LittleEndian.Uint16(out[i:]))
+		if v > 32767 || v < -32768 {
+			t.Fatalf("valor fora da faixa: %d", v)
+		}
+	}
+}
+
+func TestSeqComLacunaViraSilencioEContaPerda(t *testing.T) {
+	s := &server{ring: &ring{}, dsp: newDSP(true)}
+	frame := pcm(make([]int16, 480)...)
+	s.onUDPSeq(10, frame)
+	s.onUDPSeq(13, frame) // perdeu 11 e 12
+	if s.lost.Load() != 2 {
+		t.Fatalf("perdidos = %d, esperado 2", s.lost.Load())
+	}
+	// 1 quadro + 2 de silêncio + 1 quadro = 4 * 960 bytes
+	if s.ring.len() != 4*len(frame) {
+		t.Fatalf("ring = %d bytes, esperado %d", s.ring.len(), 4*len(frame))
+	}
+	s.onUDPSeq(12, frame) // atrasado/duplicado: descarta
+	if s.duplicates.Load() != 1 {
+		t.Fatalf("duplicados = %d, esperado 1", s.duplicates.Load())
+	}
+}
+
+func TestGravadorWAV(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "teste.wav")
+	rec, err := newWAVRecorder(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Write(pcm(make([]int16, 48000)...)) // 1 segundo
+	rec.Close()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != 44+96000 {
+		t.Fatalf("tamanho = %d, esperado %d", info.Size(), 44+96000)
+	}
+	raw, _ := os.ReadFile(path)
+	if string(raw[0:4]) != "RIFF" || binary.LittleEndian.Uint32(raw[40:44]) != 96000 {
+		t.Fatal("cabeçalho WAV incorreto")
+	}
+}
