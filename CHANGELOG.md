@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.3.0 — 2026-12-23
+
+Qualidade de áudio, a partir da análise do vídeo de demonstração (voz
+cortada em ~8 kHz, volume baixo e irregular, picos clipando):
+
+- **Captura limpa fullband como padrão** no Android (`UNPROCESSED`/`MIC`,
+  sem o processamento de "ligação" que cortava os agudos). O modo voz
+  (anti-eco) continua disponível como opção, desligado por padrão.
+- **Opus 64 kbps ligado por padrão** (Android 10+), com fallback
+  automático para PCM. Antes era opcional a 32 kbps.
+- **DSP novo no PC**: passa-alta de 90 Hz, EQ de presença (+3,5 dB em
+  4 kHz), compressor 3:1 com makeup, AGC lento mirando nível consistente
+  e limiter com teto em -1 dB. Acaba o "voz baixa mas clipando".
+
 ## v1.2.1 — 2026-12-22
 
 - Ícone do CelularMic na barra de título da janela (antes vinha o ícone genérico do Windows).

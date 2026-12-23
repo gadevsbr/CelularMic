@@ -238,3 +238,43 @@ func TestOpusRoundTrip(t *testing.T) {
 		t.Fatalf("RMS decodificado muito baixo: %f", rms)
 	}
 }
+
+// v1.3: compressor + AGC levantam voz baixa e seguram pico alto,
+// sem passar do teto do limiter.
+func TestCompressorEAGC(t *testing.T) {
+	sine := func(amp float64) []byte {
+		pcm := make([]byte, 960*2)
+		for i := 0; i < 960; i++ {
+			v := int16(amp * 32767 * math.Sin(2*math.Pi*440*float64(i)/sampleRate))
+			binary.LittleEndian.PutUint16(pcm[i*2:], uint16(v))
+		}
+		return pcm
+	}
+	rms := func(pcm []byte) float64 {
+		var sum float64
+		for i := 0; i+1 < len(pcm); i += 2 {
+			x := float64(int16(binary.LittleEndian.Uint16(pcm[i:]))) / 32768
+			sum += x * x
+		}
+		return math.Sqrt(sum / float64(len(pcm)/2))
+	}
+	// Voz baixa (RMS ~-37 dB) deve sair bem mais alta depois de ~2 s.
+	d := newDSP(true)
+	var out []byte
+	for i := 0; i < 100; i++ {
+		out = d.process(sine(0.02))
+	}
+	if got := rms(out); got < 0.05 {
+		t.Fatalf("voz baixa não levantou: RMS %.3f", got)
+	}
+	// Sinal estourado não passa do teto.
+	d2 := newDSP(true)
+	for i := 0; i < 20; i++ {
+		out = d2.process(sine(1.5))
+	}
+	for i := 0; i+1 < len(out); i += 2 {
+		if v := math.Abs(float64(int16(binary.LittleEndian.Uint16(out[i:])))) / 32768; v > 0.995 {
+			t.Fatalf("passou do teto: %.3f", v)
+		}
+	}
+}

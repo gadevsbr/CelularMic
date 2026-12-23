@@ -44,7 +44,7 @@ func gunzip(data []byte) ([]byte, error) {
 }
 
 const (
-	version     = "1.2.1"
+	version     = "1.3.0"
 	driverURL   = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip"
 	installName = "CelularMic"
 )

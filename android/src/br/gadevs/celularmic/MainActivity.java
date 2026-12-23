@@ -622,13 +622,16 @@ public class MainActivity extends Activity {
         // Card de ajustes
         LinearLayout setCard = card(root);
         setCard.addView(sectionLabel("AJUSTES"));
+        // v1.3: padrão é captura limpa fullband; chave nova ignora a
+        // preferência antiga ("voice") uma vez, senão quem já usava o
+        // modo voz nunca receberia a melhoria de qualidade.
         voiceSwitch = switchRow(setCard,
-                "Modo voz: cancelar eco e ruído\n(desligado = som limpo p/ gravar)",
-                prefs.getBoolean("voice", true));
+                "Modo voz (anti-eco)\nLigado corta os agudos; desligado = qualidade máxima",
+                prefs.getBoolean("voiceModeV13", false));
         voiceSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
-                prefs.edit().putBoolean("voice", isChecked).apply();
+                prefs.edit().putBoolean("voiceModeV13", isChecked).apply();
                 if (connected) {
                     Toast.makeText(MainActivity.this, "Vale na próxima conexão.", Toast.LENGTH_SHORT).show();
                 }
@@ -654,13 +657,14 @@ public class MainActivity extends Activity {
                 prefs.edit().putBoolean("ptt", isChecked).apply();
             }
         });
+        // v1.3: Opus 64 kbps ligado por padrão (chave nova, idem acima).
         opusSwitch = switchRow(setCard,
-                "Modo econômico (Opus)\nMenos banda, bom pra Wi-Fi fraco (Android 10+)",
-                prefs.getBoolean("opus", false));
+                "Opus 64 kbps (recomendado)\nQualidade máxima e menos banda (Android 10+)",
+                prefs.getBoolean("opusV13", true));
         opusSwitch.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
-                prefs.edit().putBoolean("opus", isChecked).apply();
+                prefs.edit().putBoolean("opusV13", isChecked).apply();
                 if (isChecked && Build.VERSION.SDK_INT < 29) {
                     Toast.makeText(MainActivity.this,
                             "Este Android é anterior ao 10; o app vai usar PCM.",
@@ -675,7 +679,7 @@ public class MainActivity extends Activity {
         hint.setText("No PC, escolha o microfone \"CABLE Output\" no Discord, OBS ou no jogo. "
                 + "Use fone no PC para não dar eco. O áudio anda só na sua rede local.\n\n"
                 + "Dica: cabo USB com ancoragem ligada = menos atraso que Wi-Fi.\n\n"
-                + "CelularMic v1.2 • GaDevs • código aberto (MIT)");
+                + "CelularMic v1.3 • GaDevs • código aberto (MIT)");
         hint.setTextColor(MUTED);
         hint.setTextSize(13);
         hint.setGravity(Gravity.CENTER);

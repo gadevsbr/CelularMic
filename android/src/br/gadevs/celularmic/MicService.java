@@ -33,7 +33,7 @@ import java.util.List;
 /**
  * Serviço em primeiro plano que captura o microfone e transmite
  * 48 kHz mono por UDP para o CelularMic.exe no PC: PCM em quadros de
- * 10 ms ou, no modo econômico (Android 10+), Opus em quadros de
+ * 10 ms ou, no modo Opus 64 kbps (Android 10+), em quadros de
  * 20 ms sinalizado pelo byte de flags do pacote. Roda com a tela
  * apagada; a notificação fixa tem botão de parar.
  *
@@ -119,10 +119,12 @@ public class MicService extends Service {
         if (token == null || token.isEmpty()) {
             token = prefs.getString("token", null);
         }
-        final boolean voiceMode = intent == null || intent.getBooleanExtra("voiceMode", true);
+        // v1.3: sem extra, o padrão é captura limpa (voiceMode desligado).
+        final boolean voiceMode = intent != null
+                && intent.getBooleanExtra("voiceMode", prefs.getBoolean("voiceModeV13", false));
         opusRequested = intent != null
-                ? intent.getBooleanExtra("opusMode", prefs.getBoolean("opus", false))
-                : prefs.getBoolean("opus", false);
+                ? intent.getBooleanExtra("opusMode", prefs.getBoolean("opusV13", true))
+                : prefs.getBoolean("opusV13", true);
         boolean hasCode = code != null && code.length() == 6;
         boolean hasToken = token != null && !token.isEmpty();
         if (!hasCode && !hasToken) {
@@ -539,13 +541,13 @@ public class MicService extends Service {
         socket.setSoTimeout(2000);
         receiver.start();
 
-        // Modo econômico: Opus só no Android 10+ e só se o codec
+        // Opus 64 kbps (padrão v1.3): só no Android 10+ e só se o codec
         // abrir. Qualquer falha cai para o PCM atual, sem travar.
         OpusEncoder opus = null;
         String opusWarning = null;
         if (opusRequested) {
             if (Build.VERSION.SDK_INT < 29) {
-                opusWarning = "Modo econômico precisa de Android 10+; transmitindo em PCM.";
+                opusWarning = "Opus precisa de Android 10+; transmitindo em PCM.";
             } else {
                 try {
                     opus = new OpusEncoder();
@@ -555,7 +557,7 @@ public class MicService extends Service {
             }
         }
         if (opus != null) {
-            setStatus("Transmitindo em modo econômico (Opus). Pode apagar a tela.",
+            setStatus("Transmitindo em Opus 64 kbps. Pode apagar a tela.",
                     PHASE_CONNECTED);
         } else if (opusWarning != null) {
             setStatus(opusWarning + " Pode apagar a tela.", PHASE_CONNECTED);
@@ -700,7 +702,7 @@ public class MicService extends Service {
         OpusEncoder() throws Exception {
             MediaFormat format = MediaFormat.createAudioFormat(
                     MediaFormat.MIMETYPE_AUDIO_OPUS, 48000, 1);
-            format.setInteger(MediaFormat.KEY_BIT_RATE, 32000);
+            format.setInteger(MediaFormat.KEY_BIT_RATE, 64000);
             format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 960 * 2);
             if (Build.VERSION.SDK_INT >= 24) {
                 format.setInteger(MediaFormat.KEY_PCM_ENCODING,

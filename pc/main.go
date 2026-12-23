@@ -266,7 +266,7 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"buffer_ms":  s.ring.len() * 1000 / (sampleRate * 2),
 		"descartado": s.ring.dropped,
 		"taxa_hz":    sampleRate,
-		"versao":     "1.2.1",
+		"versao":     "1.3.0",
 	})
 }
 
