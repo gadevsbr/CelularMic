@@ -259,12 +259,18 @@ func runGUI(s *server, info guiInfo) bool {
 	hInstance, _, _ := procGetModuleHandleW.Call(0)
 	className, _ := syscall.UTF16PtrFromString("CelularMicWindow")
 	cursor, _, _ := procLoadCursorW.Call(0, idcArrow)
+	icon, _, _ := procLoadIconW.Call(hInstance, 1) // ícone do exe (rsrc)
+	if icon == 0 {
+		icon, _, _ = procLoadIconW.Call(0, 32512)
+	}
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		style:         csHRedraw | csVRedraw,
 		lpfnWndProc:   syscall.NewCallback(wndProc),
 		hInstance:     hInstance,
 		hCursor:       cursor,
+		hIcon:         icon,
+		hIconSm:       icon,
 		lpszClassName: className,
 	}
 	if r, _, _ := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 {
@@ -766,9 +772,9 @@ func (g *guiState) draw(hdc uintptr) {
 		g.text(hdc, st.value, g.R(x+12, 280, 84, 30), "stat", colText, dtLeft|dtVCenter|dtSingleLine)
 	}
 
-	muteLabel, muteStyle := "🔇  Silenciar no PC", "ghost"
+	muteLabel, muteStyle := "Silenciar no PC", "ghost"
 	if s.pcMuted.Load() {
-		muteLabel, muteStyle = "🔊  Ativar som", "amber"
+		muteLabel, muteStyle = "Ativar som", "amber"
 	}
 	g.button(hdc, guiButton{id: "mute", r: g.R(476, 332, 216, 44), label: muteLabel, style: muteStyle})
 	outLabel := "Ouvir nos alto-falantes"
@@ -806,20 +812,20 @@ func (g *guiState) draw(hdc uintptr) {
 		"3.  No Discord, OBS ou jogo, escolha o microfone CABLE Output."
 	g.text(hdc, steps, g.R(476, 508, 448, 72), "body", colText, dtLeft|dtWordBreak)
 	if !g.info.cableFound {
-		g.text(hdc, "⚠ VB-CABLE não encontrado: rode o Instalar-CelularMic.bat e reinicie o PC.",
-			g.R(476, 586, 448, 36), "smallB", colAmber, dtLeft|dtWordBreak)
+		g.text(hdc, "VB-CABLE não encontrado: rode o Instalar-CelularMic.bat e reinicie o PC.",
+			g.R(476, 580, 448, 22), "smallB", colAmber, dtLeft|dtWordBreak)
 	} else if lastLog != "" {
-		g.text(hdc, lastLog, g.R(476, 592, 448, 36), "small", colMuted, dtLeft|dtWordBreak)
+		g.text(hdc, lastLog, g.R(476, 580, 448, 22), "small", colMuted, dtLeft|dtVCenter|dtSingleLine|0x8000)
 	} else if lastLog == "" {
 		g.text(hdc, "Ctrl+Shift+M silencia · Ctrl+Shift+P push-to-talk (segure F8) · fechar minimiza para a bandeja.",
-			g.R(476, 588, 448, 18), "small", colMuted, dtLeft|dtSingleLine)
+			g.R(476, 580, 448, 22), "small", colMuted, dtLeft|dtSingleLine)
 	}
-	autoLabel := "Iniciar com o Windows: desligado"
+	autoLabel := "Iniciar com Windows: não"
 	if g.autostart {
-		autoLabel = "Iniciar com o Windows: ligado"
+		autoLabel = "Iniciar com Windows: sim"
 	}
-	g.button(hdc, guiButton{id: "autostart", r: g.R(476, 604, 216, 36), label: autoLabel, style: "ghost"})
-	g.button(hdc, guiButton{id: "forget", r: g.R(708, 604, 216, 36), label: "Esquecer celular pareado", style: "ghost"})
+	g.button(hdc, guiButton{id: "autostart", r: g.R(476, 610, 216, 34), label: autoLabel, style: "ghost"})
+	g.button(hdc, guiButton{id: "forget", r: g.R(708, 610, 216, 34), label: "Esquecer celular pareado", style: "ghost"})
 }
 
 func (g *guiState) drawLogo(hdc uintptr, r rect) {

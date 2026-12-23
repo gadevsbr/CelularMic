@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.1 — 2026-12-22
+
+- Ícone do CelularMic na barra de título da janela (antes vinha o ícone genérico do Windows).
+- Card "Como usar": botões "Iniciar com Windows" e "Esquecer celular pareado" não cortam mais o texto nem sobrepõem a linha de status.
+- Emojis removidos dos botões da janela e da página do navegador.
+
 ## v1.2.0 — 2026-12-22
 
 - **Correção do travamento da janela** após alguns minutos: a goroutine

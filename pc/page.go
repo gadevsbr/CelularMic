@@ -52,7 +52,7 @@ const pageHTML = `<!DOCTYPE html>
 </div>
 
 <button id="toggle">Ligar microfone</button>
-<button id="mute" class="mute" disabled>🔇 Silenciar</button>
+<button id="mute" class="mute" disabled>Silenciar</button>
 
 <label>Nível da voz</label>
 <div class="meter"><div id="level"></div></div>
@@ -228,10 +228,10 @@ toggleBtn.addEventListener("click", function () { micOn ? stop() : start(); });
 
 muteBtn.addEventListener("click", function () {
   muted = !muted;
-  muteBtn.textContent = muted ? "🔊 Ativar som" : "🔇 Silenciar";
+  muteBtn.textContent = muted ? "Ativar som" : "Silenciar";
   muteBtn.className = "mute" + (muted ? " muted" : "");
   if (node) node.port.postMessage({ muted: muted });
-  if (micOn) setStatus(muted ? "🔇 Silenciado. O PC não está ouvindo." :
+  if (micOn) setStatus(muted ? "Silenciado. O PC não está ouvindo." :
     "🟢 Transmitindo para o PC. Pode falar!", muted ? "" : "on");
 });
 
